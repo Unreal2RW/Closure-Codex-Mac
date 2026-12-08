@@ -1,3 +1,4 @@
+import { lang } from '../locale.js'
 // dsh-closure-pet — 像素气泡（工厂）
 //
 // 结构：一个 fixed 容器里放「SVG 背景（像素边框 + 硬阴影）+ 文本层」，
@@ -15,20 +16,20 @@ export function quotaLines(state) {
   const lines = []
   const stamp = Date.parse(companion?.recordedAt)
   if (Number.isFinite(stamp) && companion?.quota?.length) {
-    lines.push('日志记录 ' + new Date(stamp).toLocaleString('zh-CN'))
+    lines.push(lang('日志记录 ', 'Recorded ') + new Date(stamp).toLocaleString(lang('zh-CN', 'en-US')))
     for (const { minutes, remaining } of companion.quota) {
-      const period = minutes % 1440 === 0 ? minutes / 1440 + ' 天' :
-        minutes % 60 === 0 ? minutes / 60 + ' 小时' : minutes + ' 分钟'
-      lines.push(period + '额度剩余 ' + Number(remaining.toFixed(1)) + '%')
+      const period = minutes % 1440 === 0 ? minutes / 1440 + lang(' 天', ' d') :
+        minutes % 60 === 0 ? minutes / 60 + lang(' 小时', ' hr') : minutes + lang(' 分钟', ' min')
+      lines.push(period + lang('额度剩余 ', ' remaining: ') + Number(remaining.toFixed(1)) + '%')
     }
   }
   const usage = companion?.tokenUsage
   if (Number.isSafeInteger(usage?.turn) && usage.turn >= 0) {
-    lines.push(`这轮用了 ${usage.turn.toLocaleString('zh-CN')} Token`)
+    lines.push(`${lang('这轮用了', 'This turn:')} ${usage.turn.toLocaleString(lang('zh-CN', 'en-US'))} ${lang('Token', 'tokens')}`)
   }
   if (Number.isSafeInteger(usage?.total) && usage.total >= 0) {
-    const label = '这段对话共用了'
-    lines.push(`${label} ${usage.total.toLocaleString('zh-CN')} Token`)
+    const label = lang('这段对话共用了', 'Chat total:')
+    lines.push(`${label} ${usage.total.toLocaleString(lang('zh-CN', 'en-US'))} ${lang('Token', 'tokens')}`)
   }
   return lines
 }
@@ -272,7 +273,7 @@ export function createBubble(deps) {
     var pad = function (n) { return String(n).padStart(2, '0') }
     var h = Math.floor(totalMinutes / 60)
     var m = totalMinutes % 60
-    return pad(h) + '时' + pad(m) + '分'
+    return pad(h) + lang('时', 'h ') + pad(m) + lang('分', 'm')
   }
   function bubbleLines() {
     // 事件反馈期间**只显示反馈内容**，不掺余额/花费/峰谷
@@ -283,29 +284,29 @@ export function createBubble(deps) {
     var s = getState()
     if (bubbleMode === 'quota') {
       const usage = quotaLines(s)
-      return usage.length ? usage : [s?.closureCompanion?.following ? '当前会话暂无用量记录' :
-        s?.closureCompanion ? '等待 Codex 写入会话记录' : '请在右键菜单开启 Codex 联动']
+      return usage.length ? usage : [s?.closureCompanion?.following ? lang('当前会话暂无用量记录', 'No usage data for this chat yet') :
+        s?.closureCompanion ? lang('等待 Codex 写入会话记录', 'Waiting for Codex to record a chat') : lang('请在右键菜单开启 Codex 联动', 'Enable Codex integration in Settings')]
     }
     if (interactionText) return [interactionText]
     if (s?.closureCompanion) return lines
     var b = s && s.balance
     if (b && b.ok) {
-      lines.push('余额 ' + fmtMoney(b.total, b.currency) + (b.low ? ' 要花光了哦！' : '') + (b.stale ? ' 未刷新' : ''))
+      lines.push(lang('余额 ', 'Balance ') + fmtMoney(b.total, b.currency) + (b.low ? lang(' 要花光了哦！', ' Almost gone!') : '') + (b.stale ? lang(' 未刷新', ' Outdated') : ''))
     } else if (b && b.signedOut) {
-      lines.push('博士还没有登录CLSR哦')
+      lines.push(lang('博士还没有登录CLSR哦', 'Sign in to CLSR first'))
     } else {
-      lines.push('嗯……余额数据还没同步')
+      lines.push(lang('嗯……余额数据还没同步', 'Balance not synced yet'))
     }
     if (s) {
       var sp = s.spend
       if (sp) {
-        var parts = ['今天花掉 ' + fmtMoney(sp.today, 'CNY')]
-        if (Number(sp.turnAmount) > 0) parts.push('本轮消耗 ' + fmtMoney(sp.turnAmount, 'CNY'))
+        var parts = [lang('今天花掉 ', 'Today: ') + fmtMoney(sp.today, 'CNY')]
+        if (Number(sp.turnAmount) > 0) parts.push(lang('本轮消耗 ', 'This turn: ') + fmtMoney(sp.turnAmount, 'CNY'))
         lines.push(parts.join(' · '))
       }
       var peak = s.period === 'peak'
       var left = s.periodNextChangeAt ? Math.max(0, s.periodNextChangeAt - Date.now()) : null
-      lines.push((peak ? '峰时' : '谷时') + (left !== null ? ' 距' + (peak ? '谷时' : '峰时') + hhmmss(left) : ''))
+      lines.push((peak ? lang('峰时', 'Peak') : lang('谷时', 'Off-peak')) + (left !== null ? lang(' 距', ' until ') + (peak ? lang('谷时', 'Off-peak') : lang('峰时', 'Peak')) + hhmmss(left) : ''))
     }
     return lines
   }

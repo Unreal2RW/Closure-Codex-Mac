@@ -50,7 +50,8 @@ async fn open_settings(app: AppHandle) -> Result<(), String> {
         None => WebviewWindowBuilder::new(
             &app, "settings", WebviewUrl::App("settings.html".into()),
         )
-        .title("可露希尔 · 设置")
+        .initialization_script(initial_locale_script())
+        .title("Closure Settings")
         .inner_size(560.0, 670.0)
         .min_inner_size(460.0, 420.0)
         .center()
@@ -91,6 +92,61 @@ fn tray_action(app: &AppHandle, id: &str) {
     }
 }
 
+// WKWebView may expose the bundle language rather than the user's first preference.
+fn initial_locale_script() -> &'static str {
+    use core_foundation_sys::{
+        array::{CFArrayGetCount, CFArrayGetValueAtIndex},
+        base::CFRelease, locale::CFLocaleCopyPreferredLanguages,
+        string::{CFStringGetCString, kCFStringEncodingUTF8},
+    };
+    // SAFETY: the copied array owns the language strings until CFRelease below.
+    let chinese = unsafe {
+        let languages = CFLocaleCopyPreferredLanguages();
+        if languages.is_null() {
+            false
+        } else {
+            let mut buf = [0i8; 128];
+            let zh = CFArrayGetCount(languages) > 0 && {
+                let first = CFArrayGetValueAtIndex(languages, 0);
+                !first.is_null() && CFStringGetCString(first.cast(), buf.as_mut_ptr(),
+                    buf.len() as _, kCFStringEncodingUTF8) != 0 && {
+                    let tag = std::ffi::CStr::from_ptr(buf.as_ptr()).to_string_lossy();
+                    matches!(tag.split(['-', '_']).next(), Some("zh" | "yue" | "cmn"))
+                }
+            };
+            CFRelease(languages.cast());
+            zh
+        }
+    };
+    if chinese { "window.__closureLocale = 'zh';" } else { "window.__closureLocale = 'en';" }
+}
+
+struct TrayLabels([tauri::menu::MenuItem<tauri::Wry>; 5]);
+
+#[tauri::command]
+async fn set_ui_language(app: AppHandle, english: bool) -> Result<(), String> {
+    let labels = if english {
+        ["Show Closure", "Hide Closure", "Open Codex", "Settings…", "Quit Closure"]
+    } else {
+        ["显示桌宠", "隐藏桌宠", "打开 Codex", "设置…", "退出"]
+    };
+    let items = app.state::<TrayLabels>();
+    for (item, label) in items.0.iter().zip(labels) {
+        item.set_text(label).map_err(|e| e.to_string())?;
+    }
+    if let Some(tray) = app.tray_by_id("pet") {
+        tray.set_tooltip(Some(if english { "Closure for Mac" } else { "可露希尔 · 桌宠" }))
+            .map_err(|e| e.to_string())?;
+    }
+    for (id, title) in [("pet", "Closure"), ("settings", "Closure Settings")] {
+        if let Some(window) = app.get_webview_window(id) {
+            let zh = if id == "pet" { "可露希尔" } else { "可露希尔 · 设置" };
+            window.set_title(if english { title } else { zh }).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
 fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     use tauri::{
         menu::{Menu, MenuItem},
@@ -103,12 +159,12 @@ fn create_tray(app: &AppHandle) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit-pet", "退出", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &hide, &codex, &settings, &quit])?;
     let tray = TrayIconBuilder::with_id("pet")
-        .icon(tauri::image::Image::from_bytes(include_bytes!("../icons/closure-tray.png"))?)
-        .icon_as_template(true)
+        .icon_templated(tauri::image::Image::from_bytes(include_bytes!("../icons/closure-tray.png"))?)
         .tooltip("可露希尔 · 桌宠")
         .menu(&menu)
         .on_menu_event(|app, event| tray_action(app, event.id.as_ref()));
     tray.build(app)?;
+    app.manage(TrayLabels([show, hide, codex, settings, quit]));
     Ok(())
 }
 
@@ -148,7 +204,8 @@ fn quit(app: AppHandle) {
 
 fn create_window(app: &AppHandle) -> tauri::Result<()> {
     let window = WebviewWindowBuilder::new(app, "pet", WebviewUrl::App("index.html".into()))
-        .title("可露希尔")
+        .initialization_script(initial_locale_script())
+        .title("Closure")
         .visible(true)
         .focused(false)
         .focusable(false)
@@ -181,12 +238,12 @@ fn main() {
         .setup(|app| {
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             app.manage(audio::Audio::start(app.handle().clone()));
-            create_window(app.handle())?;
             create_tray(app.handle())?;
+            create_window(app.handle())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            open_settings, close_settings, theme::codex_theme, screens::drag_sample, login_start, open_codex, frontend_ready, frontend_failed, start_cursor, cursor::cursor_result,
+            set_ui_language, open_settings, close_settings, theme::codex_theme, screens::drag_sample, login_start, open_codex, frontend_ready, frontend_failed, start_cursor, cursor::cursor_result,
             codex::linked_state, audio::play_voice, audio::stop_voice, audio::voice_volume, quit,
         ])
         .run(tauri::generate_context!())

@@ -1,3 +1,4 @@
+import { lang } from '../locale.js'
 // dsh-closure-pet — 前后端共享协议
 //
 // 宿主（lib/）与浏览器（assets/src/）都 import 这个文件：
@@ -24,7 +25,7 @@ export const BUBBLE_FONT_MAX = 36
 export const BUBBLE_SCALE_MIN = 0.6
 export const BUBBLE_SCALE_MAX = 1.6
 export const OPACITY_MIN = 0.3
-export const VOICE_LANGUAGES = Object.freeze({ zh: '中文（普通话）', ja: '日语', en: '英语', ko: '韩语' })
+export const VOICE_LANGUAGES = Object.freeze({ zh: lang('中文（普通话）', 'Mandarin'), ja: lang('日语', 'Japanese'), en: lang('英语', 'English'), ko: lang('韩语', 'Korean') })
 export const STANDALONE_DEFAULT_VOICES = Object.freeze(Object.keys(dialogue))
 
 export const SETTINGS_DEFAULTS = Object.freeze({

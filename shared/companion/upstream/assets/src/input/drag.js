@@ -1,3 +1,4 @@
+import { lang } from '../locale.js'
 // dsh-closure-pet — 点击 / 拖拽 / 右键（工厂）
 //
 // 拖动时冻结页面其它交互：命中 pointerdown 就 preventDefault + stopImmediatePropagation，
@@ -176,7 +177,7 @@ export function createDrag(deps) {
       if (drag !== session) return
       session.native = false
       if (session.released) endDrag({ pointerId: session.pointerId, type: 'pointerup' })
-      console.warn('跨屏定位不可用，恢复窗口内拖动', error)
+      console.warn(lang('跨屏定位不可用，恢复窗口内拖动', 'Cross-display positioning unavailable. Dragging within this window.'), error)
     }
   }
 

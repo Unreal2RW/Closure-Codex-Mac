@@ -19,3 +19,9 @@ section input[type=checkbox] { width:17px; height:17px; cursor:pointer; }
 section details > div { max-width:100%; }
 #dsh-closure-pet-settings > footer { display:flex; gap:8px; margin-top:16px; align-items:center; }
 #dsh-closure-pet-settings > footer button:last-child { margin-left:auto; background:#555eb4 !important; }
+
+.setting-row select { font:inherit; padding:5px 9px; border-radius:7px; color:inherit; background:#35394c; border:1px solid #52576d; }
+:lang(en) nav { flex-wrap:wrap; padding-inline:10px; }
+:lang(en) nav button { min-width:max-content; }
+:lang(en) .setting-row { flex-wrap:wrap; row-gap:5px !important; padding-block:7px; }
+:lang(en) footer { flex-wrap:wrap; }

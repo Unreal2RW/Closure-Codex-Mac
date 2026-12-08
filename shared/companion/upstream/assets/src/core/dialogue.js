@@ -1,5 +1,7 @@
+import { english, lang } from '../locale.js'
+import { englishDialogue } from './dialogue-en.js'
 // 原声目录。a 为干员语音，b 为卫戍协议终端语音。
-export const dialogue = {
+export const dialogue = english ? englishDialogue : {
   a01: ["任命助理", "动力层的基站故障了，人事部有简历非要我当面看，后勤部要升级终端，华法琳找我也有事……博士，能不能麻烦你把办公室灯光调暗点，我补五分钟觉再去……呜……"],
   a02: ["交谈1", "采购部这么多种类的零食，当然是有特殊渠道才能买到啦！当年为了修好罗德岛，我搞来了哥伦比亚最先进的全自动装配线，殿下这才让我负责采购的。所以，为了支持采购部的工作，不许砍价！"],
   a03: ["交谈2", "我以前会为了反驳“血魔该有血魔的样子”跟家里人吵架，可见了华法琳、隐德来希，甚至杜卡雷之后，我发现血魔好像真的都有某种洁癖——不过反正跟我无关，他们就算吸我的血也只能吸到咖啡。"],
@@ -60,13 +62,13 @@ export const dialogue = {
 }
 
 export const VOICE_SCENES = Object.freeze({
-  start: '任务开始',
-  working: '任务中',
-  completion: '任务完成',
-  startup: '启动联动',
-  idle: '空闲五分钟',
-  question: '联动软件提问',
-  answer: '用户提交回答',
+  start: lang('任务开始', 'Task started'),
+  working: lang('任务中', 'Working'),
+  completion: lang('任务完成', 'Task complete'),
+  startup: lang('启动联动', 'Startup'),
+  idle: lang('空闲五分钟', 'Idle for 5 minutes'),
+  question: lang('联动软件提问', 'Question'),
+  answer: lang('用户提交回答', 'Answer submitted'),
 })
 
 export const DEFAULT_VOICE_QUEUES = Object.freeze({

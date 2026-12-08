@@ -1,3 +1,4 @@
+import { lang } from '../locale.js'
 import { dialogue, VOICE_SCENES } from '../core/dialogue.js'
 import { getStandaloneVoiceQueue, getVoiceQueues } from '../shared/protocol.js'
 
@@ -20,7 +21,7 @@ export function createVoiceQueues({ settings, saveSettings, previewVoice, stopVo
   menu.id = 'dsh-closure-voice-queues'
   menu.style.cssText = 'margin-top:8px;border-top:1px solid #444958;padding-top:5px'
   const heading = document.createElement('summary')
-  heading.textContent = '语音队列'
+  heading.textContent = lang('语音队列', 'Voice queues')
   heading.style.cursor = 'pointer'
   const editor = document.createElement('div')
   editor.style.cssText = 'width:min(420px,calc(100vw - 44px));padding-top:6px'
@@ -29,7 +30,7 @@ export function createVoiceQueues({ settings, saveSettings, previewVoice, stopVo
   const modes = document.createElement('div')
   const modeKey = standalone ? 'standaloneVoiceQueueMode' : 'voiceQueueMode'
   modes.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;margin-bottom:6px'
-  for (const [mode, label] of [['default', '默认队列'], ['personal', '个人队列']]) {
+  for (const [mode, label] of [['default', lang('默认队列', 'Default')], ['personal', lang('个人队列', 'Custom')]]) {
     const option = button(label, () => {
       if (settings[modeKey] === mode) return
       stopVoicePreview()
@@ -64,7 +65,7 @@ export function createVoiceQueues({ settings, saveSettings, previewVoice, stopVo
   const catalogTitle = document.createElement('strong')
   catalogHeading.append(catalogTitle)
   const filters = []
-  for (const [key, label] of [['', '全部'], ['a', '干员语音'], ['b', '卫戍协议']]) {
+  for (const [key, label] of [['', lang('全部', 'All')], ['a', lang('干员语音', 'Operator')], ['b', lang('卫戍协议', 'Defense Protocol')]]) {
     const filter = button(label, () => {
       group = key
       catalog.scrollTop = 0
@@ -74,7 +75,7 @@ export function createVoiceQueues({ settings, saveSettings, previewVoice, stopVo
     catalogHeading.appendChild(filter)
     filters.push(filter)
   }
-  catalogHeading.appendChild(button('停止试听', stopVoicePreview))
+  catalogHeading.appendChild(button(lang('停止试听', 'Stop preview'), stopVoicePreview))
   const catalog = document.createElement('ul')
   catalog.style.cssText = listStyle + ';max-height:min(270px,34vh)'
 
@@ -94,8 +95,8 @@ export function createVoiceQueues({ settings, saveSettings, previewVoice, stopVo
     const name = document.createElement('strong')
     name.style.flex = '1'
     name.textContent = id.toUpperCase() + ' · ' + title
-    const listen = button('试听', () => { previewVoice(id).catch(() => {}) })
-    const add = button('加入', () => setQueue([...(standalone ? settings.standaloneVoiceQueue : settings.voiceQueues[scene]), id]))
+    const listen = button(lang('试听', 'Play'), () => { previewVoice(id).catch(() => {}) })
+    const add = button(lang('加入', 'Add'), () => setQueue([...(standalone ? settings.standaloneVoiceQueue : settings.voiceQueues[scene]), id]))
     add.dataset.addVoice = id
     controls.append(name, listen, add)
     const text = document.createElement('div')
@@ -115,7 +116,7 @@ export function createVoiceQueues({ settings, saveSettings, previewVoice, stopVo
   function refresh() {
     const personal = settings[modeKey] === 'personal'
     const ids = standalone ? getStandaloneVoiceQueue(settings) : getVoiceQueues(settings)[scene]
-    queueTitle.textContent = '当前队列（' + ids.length + '）'
+    queueTitle.textContent = lang('当前队列（', 'Current queue (') + ids.length + lang('）', ')')
     for (const option of modes.children) select(option, option.dataset.queueMode === settings[modeKey])
     for (const tab of scenes.children) select(tab, tab.dataset.scene === scene)
     for (const filter of filters) select(filter, filter.dataset.group === group)
@@ -123,7 +124,7 @@ export function createVoiceQueues({ settings, saveSettings, previewVoice, stopVo
     queueList.replaceChildren()
     if (!ids.length) {
       const empty = document.createElement('li')
-      empty.textContent = personal ? '队列为空，可从待选区加入语音。' : '队列为空。'
+      empty.textContent = personal ? lang('队列为空，可从待选区加入语音。', 'Add a line from the list below.') : lang('队列为空。', 'Empty queue.')
       queueList.appendChild(empty)
     }
     for (const id of ids) {
@@ -136,7 +137,7 @@ export function createVoiceQueues({ settings, saveSettings, previewVoice, stopVo
       row.appendChild(name)
       queueList.appendChild(row)
       if (!personal) continue
-      const remove = button('移除', () => setQueue(ids.filter((entry) => entry !== id)))
+      const remove = button(lang('移除', 'Remove'), () => setQueue(ids.filter((entry) => entry !== id)))
       row.appendChild(remove)
     }
     queueList.scrollTop = queueTop
@@ -147,11 +148,11 @@ export function createVoiceQueues({ settings, saveSettings, previewVoice, stopVo
       const included = ids.includes(id)
       add.hidden = !personal
       add.disabled = !personal || included
-      add.textContent = included ? '已加入' : '加入'
+      add.textContent = included ? lang('已加入', 'Added') : lang('加入', 'Add')
       listen.disabled = !settings.voice
-      listen.title = settings.voice ? '' : '请先开启角色配音'
+      listen.title = settings.voice ? '' : lang('请先开启角色配音', 'Enable character voice first')
     }
-    catalogTitle.textContent = '待选语音（' + visibleCount + '）'
+    catalogTitle.textContent = lang('待选语音（', 'Available lines (') + visibleCount + lang('）', ')')
   }
 
   menu.addEventListener('toggle', () => {

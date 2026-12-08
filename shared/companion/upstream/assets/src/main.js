@@ -1,3 +1,4 @@
+import { lang } from './locale.js'
 // dsh-closure-pet — 前端组合根
 //
 // 行为约定（沿用鲸鱼挂件）：
@@ -76,8 +77,8 @@ import { createState } from './io/state.js'
 
   function fail() {
     window.__dshClosurePet.phase = 'failed'
-    window.__dshClosurePet.error = '桌宠资源或渲染组件初始化失败。'
-    note.textContent = '嗯？我这边没启动起来。博士，你看这条报错。\n' + window.__dshClosurePet.error
+    window.__dshClosurePet.error = lang('桌宠资源或渲染组件初始化失败。', 'Could not load the companion assets or renderer.')
+    note.textContent = lang('嗯？我这边没启动起来。博士，你看这条报错。\n', 'Doctor, I couldn’t start up. Here’s the error.\n') + window.__dshClosurePet.error
     note.style.display = 'block'
     host.style.opacity = '1'
     warn(window.__dshClosurePet.error)
@@ -586,7 +587,7 @@ import { createState } from './io/state.js'
       var atlas, data, skeleton
       if (gl) {
         await loadScript(PREFIX + '/assets/vendor/spine-webgl.js')
-        if (!window.spine || !window.spine.webgl) throw new Error('spine-webgl 未挂载到 window.spine')
+        if (!window.spine || !window.spine.webgl) throw new Error(lang('spine-webgl 未挂载到 window.spine', 'Missing Spine WebGL runtime'))
         pet.gl = gl
         pet.mode = 'gl'
         var context = new spine.webgl.ManagedWebGLRenderingContext(gl)
@@ -596,9 +597,9 @@ import { createState } from './io/state.js'
         data = new spine.SkeletonJson(new spine.AtlasAttachmentLoader(atlas)).readSkeletonData(JSON.parse(texts[1]))
         skeleton = new spine.Skeleton(data)
       } else {
-        log('WebGL 不可用 → 使用 canvas 2D 降级')
+        log(lang('WebGL 不可用 → 使用 canvas 2D 降级', 'WebGL unavailable. Using Canvas 2D.'))
         await loadScript(PREFIX + '/assets/vendor/spine-canvas.js')
-        if (!window.spine || !window.spine.canvas) throw new Error('spine-canvas 未挂载到 window.spine')
+        if (!window.spine || !window.spine.canvas) throw new Error(lang('spine-canvas 未挂载到 window.spine', 'Missing Spine Canvas runtime'))
         pet.mode = 'canvas'
         pet.ctx = canvas.getContext('2d')
         atlas = new spine.TextureAtlas(texts[0], function () {
@@ -651,7 +652,7 @@ import { createState } from './io/state.js'
       if (!standalone && !suspended()) startPolling()
       loadHostConfig()
       loadSounds()
-      log('启动完成', names.length, 'animations · size', settings.size, '· mirror', settings.mirror)
+      log(lang('启动完成', 'Ready'), names.length, 'animations · size', settings.size, '· mirror', settings.mirror)
 
       window.__dshClosurePet = {
         phase: 'running',

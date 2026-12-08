@@ -14,6 +14,8 @@
 
 本移植版供个人非商业使用。代码许可不涵盖游戏素材、字体及第三方运行时的全部权利。
 
+英文干员字幕依据 [PRTS 语音记录](https://prts.wiki/w/可露希尔/语音记录)的编号，取自 [Arknights Terra Wiki · Closure/Dialogue](https://arknights.wiki.gg/wiki/Closure/Dialogue) 收录的英文台词。游戏对白权利归原权利人所有。卫戍协议英文字幕为本项目根据中文所作的非官方翻译。
+
 ## macOS 工程的 Rust 直接依赖
 
 版本来自 [Cargo.lock](tauri/Cargo.lock)，许可表达式来自本地 Cargo 缓存中相应版本的包清单。依赖范围由 [Cargo.toml](tauri/Cargo.toml) 指定。下表不含全部传递依赖，也不代表最终二进制的链接清单。

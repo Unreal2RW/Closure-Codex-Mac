@@ -1,3 +1,4 @@
+import { lang } from '../locale.js'
 // dsh-closure-pet — 宿主状态轮询与事件分发
 //
 // 每秒拉 /dsh-closure/state；用计数器（而非布尔）识别事件，轮询丢帧也不会漏。
@@ -13,7 +14,7 @@ import { normalizeSettings } from '../shared/protocol.js'
 const WORKING_VOICE_DELAY = 15_000
 const IDLE_VOICE_DELAY = 5 * 60_000
 
-const UNKNOWN_ERROR_NOTICE = '奇怪，光看这条报错还不知道是哪儿出了问题。'
+const UNKNOWN_ERROR_NOTICE = lang('奇怪，光看这条报错还不知道是哪儿出了问题。', 'The error doesn’t say what went wrong.')
 
 export function createState(deps) {
   var layers = deps.layers
@@ -61,9 +62,9 @@ export function createState(deps) {
       return false
     }
     const message = {
-      question: '博士，Codex 在等你回答。',
-      approval: '博士，Codex 有操作需要你确认。',
-      possibleApproval: 'Codex 可能在等待授权，请查看请求。',
+      question: lang('博士，Codex 在等你回答。', 'Doctor, Codex is waiting for your answer.'),
+      approval: lang('博士，Codex 有操作需要你确认。', 'Doctor, Codex needs your approval.'),
+      possibleApproval: lang('Codex 可能在等待授权，请查看请求。', 'Codex may be waiting for approval. Check the request.'),
     }[input.scene]
     if (!message) return false
     if (announced.has(id)) {
@@ -201,7 +202,7 @@ export function createState(deps) {
       if (toolFailed) {
         lastToolFailure = now
         // Show the message immediately even when an animation is queued.
-        showBubble('博士，刚才有个工具没跑成功。', 3000)
+        showBubble(lang('博士，刚才有个工具没跑成功。', 'Doctor, a tool just failed.'), 3000)
         playSound('fail')
         playOverlay('Sad_Begin')
       }
@@ -212,7 +213,7 @@ export function createState(deps) {
       }
       // 模型/轮次级错误：只报反馈内容（气泡此时不显示余额/花费）
       if (curErrCount > prevErrCount && !terminalFailure) {
-        react('Sad_Begin', '嗯？怎么在这儿报错了？\n' + (s.errors.message || UNKNOWN_ERROR_NOTICE), 'fail', 4600)
+        react('Sad_Begin', lang('嗯？怎么在这儿报错了？\n', 'Something went wrong.\n') + (s.errors.message || UNKNOWN_ERROR_NOTICE), 'fail', 4600)
       }
       // 本轮结束（turn/end）：完成 / 中断 / 出错各给一句反馈
       const canSpeak = curErrCount <= prevErrCount
@@ -225,10 +226,10 @@ export function createState(deps) {
         } else if (kind === 'error') {
           const { reason, errorSeq } = s.turnEnd
           if (!errorSeq || errorSeq > prevErrCount) {
-            react('Sad_Begin', '博士，这轮卡在这儿了。\n' + (reason || UNKNOWN_ERROR_NOTICE), 'turnfail', 4600)
+            react('Sad_Begin', lang('博士，这轮卡在这儿了。\n', 'Doctor, this turn failed.\n') + (reason || UNKNOWN_ERROR_NOTICE), 'turnfail', 4600)
           }
         } else {
-          react('Sad_Begin', '欸，这轮停了。博士，还接着做吗？', 'turnfail')
+          react('Sad_Begin', lang('欸，这轮停了。博士，还接着做吗？', 'This turn stopped. Want to keep going, Doctor?'), 'turnfail')
         }
       } else if (s.closureCompanion && newTurn && canSpeak && !inputSpoken) {
         pendingDialogue = { scene: 'start', until: now + 15000 }
@@ -248,7 +249,7 @@ export function createState(deps) {
       }
       if (s.periodSeq > prev.periodSeq) {
         react(s.period === 'peak' ? 'Sad_Begin' : 'Special_A',
-          s.period === 'peak' ? '开始按原价收费了哦博士~' : '可露希尔大减价时间到~\n冲啊博士！')
+          s.period === 'peak' ? lang('开始按原价收费了哦博士~', 'Back to regular prices, Doctor!') : lang('可露希尔大减价时间到~\n冲啊博士！', 'Closure’s sale is on!\nLet’s go, Doctor!'))
       }
     }
     lastState = s
@@ -269,7 +270,7 @@ export function createState(deps) {
         await fetch(PREFIX + '/state', { cache: 'no-store' }).then(r => r.ok ? r.json() : null)
       applyState(state)
     } catch (error) {
-      console.warn('桌宠联动更新失败', error)
+      console.warn(lang('桌宠联动更新失败', 'Companion sync failed'), error)
     } finally {
       polling = false
     }

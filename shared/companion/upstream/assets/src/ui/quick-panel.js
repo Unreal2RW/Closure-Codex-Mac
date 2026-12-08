@@ -1,3 +1,4 @@
+import { lang } from '../locale.js'
 import { SIZE_MIN, SIZE_MAX, OPACITY_MIN } from '../shared/protocol.js'
 import { PET_FONT, loadPetFont } from '../core/font.js'
 
@@ -6,12 +7,12 @@ export function createQuickPanel(deps) {
   const panel = document.createElement('div')
   panel.id = 'dsh-closure-pet-settings'
   panel.setAttribute('role', 'dialog')
-  panel.setAttribute('aria-label', '桌宠快捷设置')
+  panel.setAttribute('aria-label', lang('桌宠快捷设置', 'Quick Settings'))
   panel.hidden = true
   const style = document.createElement('style')
   style.textContent = `
     #dsh-closure-pet-settings {
-      position:fixed;z-index:2147482001;width:min(234px,calc(100vw - 16px));
+      position:fixed;z-index:2147482001;width:min(${lang(234, 300)}px,calc(100vw - 16px));
       max-height:calc(100vh - 16px);overflow:auto;box-sizing:border-box;
       pointer-events:auto;user-select:none;padding:10px 13px;border-radius:13px;
       font:13px/1.5 ${PET_FONT};color:#e7eaf3;background:#20212b;
@@ -67,12 +68,12 @@ export function createQuickPanel(deps) {
     input.addEventListener('change', position)
     panel.append(line)
   }
-  row('大小', 'size', SIZE_MIN, SIZE_MAX)
-  row('透明度', 'opacity', OPACITY_MIN, 1)
-  row('气泡', 'bubble')
-  row('音效', 'sound')
-  row('角色配音', 'voice')
-  row('低功耗模式', 'lowPower')
+  row(lang('大小', 'Size'), 'size', SIZE_MIN, SIZE_MAX)
+  row(lang('透明度', 'Opacity'), 'opacity', OPACITY_MIN, 1)
+  row(lang('气泡', 'Bubbles'), 'bubble')
+  row(lang('音效', 'Sound effects'), 'sound')
+  row(lang('角色配音', 'Character voice'), 'voice')
+  row(lang('低功耗模式', 'Low Power Mode'), 'lowPower')
   const footer = document.createElement('footer')
   const notice = document.createElement('div')
   function button(label, action) {
@@ -81,12 +82,12 @@ export function createQuickPanel(deps) {
     el.addEventListener('click', action)
     footer.append(el)
   }
-  button('完成', close)
-  if (!deps.standalone) button('查看用量', () => {
+  button(lang('完成', 'Done'), close)
+  if (!deps.standalone) button(lang('查看用量', 'Usage'), () => {
     if (settings.bubble) deps.showUsage()
-    else notice.textContent = '请先开启气泡。'
+    else notice.textContent = lang('请先开启气泡。', 'Enable bubbles first.')
   })
-  button('完整设置…', async () => {
+  button(lang('完整设置…', 'All Settings…'), async () => {
     try { await window.closureCompanion.openSettings(); close() }
     catch (error) { notice.textContent = String(error) }
   })

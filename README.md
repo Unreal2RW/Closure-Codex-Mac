@@ -1,67 +1,60 @@
 # Closure for Mac
 
-[Closure-Codex](https://github.com/OndoP3901/Closure-Codex) 的个人 macOS 移植版。可露希尔可以在桌面上跨屏拖动、播放动画和四种语言的配音。开启 Codex 联动后，她会在任务完成、需要回答问题或等待授权时提醒你。没有 Codex 也能单独使用。
+**English** · [简体中文](README.zh-CN.md)
 
-## 开始使用
+An unofficial macOS port of [Closure-Codex](https://github.com/OndoP3901/Closure-Codex). Drag Closure between displays, play voice lines, and get optional notifications when Codex finishes a task or needs your input. The companion also works without Codex.
 
-打开随本地项目提供的 `Closure for Mac.app`。应用常驻顶部菜单栏。若找不到角色，把指针移到目标屏幕，从机器人菜单选择「显示桌宠」。
+## Language
 
-| 操作 | 入口 |
-| --- | --- |
-| 移动角色 | 按住角色拖动，可跨屏移动。透明区域允许点击下方窗口。 |
-| 调整常用选项 | 右键角色，调整大小、透明度、气泡、音效、配音或低功耗模式。 |
-| 打开完整设置 | 菜单栏机器人 → 设置，或右键角色 → 完整设置。可配置联动、主题、镜像、帧率、配音语言和表情预览。修改自动保存。 |
-| 登录时启动 | 先将应用放在固定位置，再在完整设置中开启。移动应用前先关闭自启。 |
-| 暂时隐藏或退出 | 使用菜单栏的「隐藏桌宠」或「退出」。 |
+On first launch, Closure uses the first language in your macOS preferred languages. Both Simplified and Traditional Chinese select the Simplified Chinese interface. All other languages select English. Closure saves the choice locally.
 
-低功耗模式默认关闭，使用固定帧率。已保存的选择会保留。开启低功耗模式后，互动时默认上限为 60 FPS，工作及特殊动画上限为 30 FPS，待机目标为 15 FPS，持续空闲一分钟后降至 8 FPS。隐藏或锁屏时两种模式都会暂停主动画和会话轮询。
+- **Interface and subtitles** — Open the menu bar robot → Settings → General → Interface language. To switch from Chinese, choose **设置 → 通用 → 界面语言 → English**. The companion and settings window reload automatically.
+- **Voices** — Go to Settings → Audio → Voice language. Mandarin, Japanese, English and Korean are independent of the interface. The 19 additional terminal clips only have Mandarin and Japanese recordings. English and Korean voice selections fall back to Mandarin for those clips.
+- **Dialogue** — Operator subtitles use [Arknights Terra Wiki’s English dialogue](https://arknights.wiki.gg/wiki/Closure/Dialogue), matched to [PRTS voice IDs](https://prts.wiki/w/可露希尔/语音记录). The additional terminal subtitles are unofficial translations.
 
-## Codex 联动与隐私
+## Using Closure
 
-在完整设置的「通用」中开启联动。默认关闭。桌宠在本机读取 `$CODEX_HOME/sessions`（默认 `~/.codex/sessions`）中的 rollout JSONL 日志。日志可能包含对话正文，前端接收状态、计数与用量。关闭联动后停止轮询。
+Open **Closure for Mac.app**. To bring Closure to another display, move the pointer there and choose **Show Closure** from the robot menu. Click the character to interact or drag to reposition. Clicks outside the character pass through to other windows.
 
-- **任务和工具**　任务开始和结束会触发反馈。工具成功时播放开心动画，不播放成功语音。工具失败有单独反馈。
-- **提问和授权**　开启气泡和配音后，结构化请求会显示持续气泡并播放一次提醒。回答后有语音，取消或收到结果后清除等待气泡。普通文本问句不会触发。桌宠不会代答或批准请求。
-- **用量与额度**　显示日志里的 Token 用量和带时间戳的额度快照。数据可能延迟，缺少基准时会省略本轮用量。
+Right-click Closure for quick controls, or choose **All Settings…** for the full window. Settings save automatically. Put the app in a permanent location before enabling **Launch at login**. Disable that option before moving the app.
 
-**会话限制**　桌宠跟随最近写入日志的会话。仅切换聊天窗口不会触发跟随。对于未写入 JSONL 的 Project 聊天，桌宠还会通过系统 sqlite3 只读查询同一 Codex 目录下的 `sqlite/codex.db`。只使用项目聊天标识、时间和活动状态，不读取数据库中的标题或正文。检测到活跃记录时显示工作状态，检测到目录更新或活动结束时，沿用普通会话的完成动画、气泡和语音，遵循当前配音和气泡设置。这些元数据无法判断成功、失败、授权或用量。目录同步可能延迟或误报，数据库不可用时仍保留 JSONL 联动。若日志只记录了额外权限申请，五秒未收到结果时可能出现推测性提醒，耗时命令也可能触发。
+Low Power Mode is off by default. When enabled, the default interaction limit is 60 FPS, work animations run at up to 30 FPS, and idle animation drops from 15 FPS to 8 FPS after one minute. Both modes pause animation and chat polling while hidden or locked.
 
-## 可露希尔深色主题
+## Codex integration and privacy
 
-- **手动导入**　在完整设置中选择「复制并打开设置」，或复制 [Closure-Dark-Mac.txt](themes/Closure-Dark-Mac.txt) 的内容。在 Codex 外观设置中选择深色主题，点击 Import theme，粘贴并确认。复制会覆盖剪贴板。
-- **写入或恢复**　在完整设置中选择「写入主题」或「恢复原主题」，保存工作后完全退出并重新打开 Codex。「已写入」只表示配置已保存。
+Enable Codex integration under **General**. It is off by default. Closure reads local rollout logs in `$CODEX_HOME/sessions` (normally `~/.codex/sessions`). Logs may contain message text. The interface receives status, counters and usage data. Disabling integration stops polling.
 
-写入功能会修改 `$CODEX_HOME/config.toml` 中 `desktop` 下的 `appearanceTheme`、`appearanceDarkChromeTheme` 和 `appearanceDarkCodeThemeId`。原值保存在同目录的 `closure-mac-theme-backup.toml`，恢复后删除。若手动改过这些字段，桌宠会停止覆盖并保留备份。请勿用这份局部备份替换整个配置文件。
+- Task completion triggers animation and voice feedback. Successful tools may trigger a silent celebration. Failed tools have separate feedback.
+- Structured questions and approval requests keep a bubble visible and play one reminder. Closure cannot answer or approve for you. A command requesting extra permissions can trigger a speculative reminder after five seconds.
+- **Usage and limits** shows recorded token counts and quota snapshots. Updates may be delayed.
+- Closure follows recent activity, so selecting an existing chat alone may not switch the companion. For Project chats, it also reads local activity metadata from `sqlite/codex.db` under the Codex home directory. It does not read database titles or messages. A recent update can trigger completion feedback even if the task failed or stopped. JSONL monitoring continues if SQLite is unavailable.
 
-## 从源码运行
+## Closure dark theme
 
-需要 macOS、Xcode Command Line Tools 和稳定版 Rust。首次构建可能需要下载依赖。从仓库根目录运行以下命令。
+Choose **Copy & Open Settings** in General, or copy [the theme text](themes/Closure-Dark-Mac.txt). In Codex Appearance, choose the dark theme, select **Import theme**, paste and confirm. Copying replaces the clipboard contents.
+
+**Apply Theme** and **Restore Theme** take effect after fully quitting and reopening Codex. They update only `appearanceTheme`, `appearanceDarkChromeTheme` and `appearanceDarkCodeThemeId` under `desktop` in `$CODEX_HOME/config.toml`. Closure keeps the previous fields in `closure-mac-theme-backup.toml` until restoration. If you edit the theme separately, Closure preserves your changes and backup. Never replace the entire configuration with this partial backup.
+
+## Build from source
+
+Install Xcode Command Line Tools and stable Rust. From the repository root, run
 
 ```sh
 cd tauri
 cargo run --release
 ```
 
-排查联动时，先退出已运行的桌宠，在同一目录改用 `cargo logs`。该别名只为本次运行开启详细日志。日常运行默认隐藏联动和工具计数，仍输出错误。排查项目聊天时关注 `[Project]` 日志中的「开始」「已停止活动」「目录更新」或「本地目录暂不可用」。
+For diagnostic logging, quit any running instance and use `cargo logs` in the same directory. Project activity is labeled `[Project]`.
 
-## 打包独立应用
-
-本机外层目录包含同名源码仓库、`Build.command` 和作为模板的 `Closure for Mac.app`。退出桌宠后双击脚本。脚本在外层临时目录完成编译产物装配、本地签名和透明 Finder 图标设置，成功后直接替换与脚本同级的 `Closure for Mac.app`，不保留旧版或时间戳目录。
-
-仅有源码时，可在 `tauri/` 下使用 Tauri CLI 2 生成基础应用包。此方式不包含外层脚本设置 Finder 自定义图标的步骤。
+To build a standalone app from this repository, run the following in `tauri/`.
 
 ```sh
 cargo install tauri-cli --version '^2' --locked
 cargo tauri build --bundles app
 ```
 
-输出路径为 `target/release/bundle/macos/Closure for Mac.app`。本项目使用 macOS 私有透明窗口 API，面向个人本机使用。
+The bundle is written to `target/release/bundle/macos/Closure for Mac.app`. The maintainer’s optional external `Build.command` script requires an existing app template next to the repository. It applies a custom Finder icon and replaces that template after signing. This port uses private macOS transparency APIs and is intended for personal use.
 
-## 源码导航
+## Source and credits
 
-- [tauri/src](tauri/src/) 包含窗口、跨屏拖动、音频、会话解析与主题配置。
-- [tauri/frontend](tauri/frontend/) 包含桌宠界面与设置窗口。[build.rs](tauri/build.rs) 在构建时组装前端资源。
-- [shared/companion](shared/companion/) 保存前端桥接代码及上游角色、声音、字体和运行时。
-- [tauri/icons](tauri/icons/) 保存黑色应用图标、白色菜单栏模板和 Finder 图标脚本。
-
-代码、素材及依赖的来源见[第三方声明](THIRD-PARTY-NOTICES.md)。
+[Native code](tauri/src/) · [Webviews](tauri/frontend/) · [Shared companion assets](shared/companion/) · [Icons](tauri/icons/) · [Third-party notices](THIRD-PARTY-NOTICES.md)
