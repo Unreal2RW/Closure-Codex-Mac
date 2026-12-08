@@ -21,7 +21,7 @@
 //   main.js             组合根：DOM、渲染循环、状态机、交互、面板、轮询、开屏
 
 import {
-  PREFIX, MODEL, CANVAS_W, FRAME, FRAMING, DRAG_THRESHOLD_SQ, SIZE_MIN, SIZE_MAX,
+  SETTINGS_KEY, PREFIX, MODEL, CANVAS_W, FRAME, FRAMING, DRAG_THRESHOLD_SQ, SIZE_MIN, SIZE_MAX,
   INTERACT_SPLIT, INTERACT_MIX, STARTUP_DELAY, log, warn,
 } from './core/env.js'
 import { settings, saveSettings } from './core/settings.js'
@@ -31,7 +31,7 @@ import { HIT_MASK_W, HIT_MASK_H, HIT_GROW, HIT_FORMS, buildHitMask, maskHit } fr
 import { LOOP_RANGES, LOOP_MODES, THINK_NOD_MIN_MS, THINK_NOD_MAX_MS, HAPPY_CHANCE } from './anim/library.js'
 import { createAudio } from './audio.js'
 import { createLayout } from './ui/layout.js'
-import { createPanel } from './ui/panel.js'
+import { createQuickPanel } from './ui/quick-panel.js'
 import { createBubble } from './ui/bubble.js'
 import { createSticker } from './ui/sticker.js'
 import { createDrag } from './input/drag.js'
@@ -42,8 +42,7 @@ import { createState } from './io/state.js'
   if (window.__dshClosurePet) return
   window.__dshClosurePet = { phase: 'boot' }
   loadPetFont()
-  const standalone = new URLSearchParams(location.search).get('codexLinked') === 'false' ||
-    new URLSearchParams(location.search).get('mode') === 'standalone'
+  const standalone = localStorage.getItem("codexLinked") !== "true"
 
   // ————————————————————— 设置 —————————————————————
   // settings / loadSettings / saveSettings 见 core/settings.js（加载时已合并 localStorage）
@@ -54,7 +53,7 @@ import { createState } from './io/state.js'
   host.style.cssText = [
     'position:fixed', 'left:0', 'top:0',
     'z-index:2147482000', 'pointer-events:none',
-    'user-select:none', 'opacity:0', 'will-change:transform',
+    'user-select:none', 'opacity:0', 'contain:layout paint',
     'transition:opacity .35s ease',
   ].join(';')
 
@@ -181,26 +180,58 @@ import { createState } from './io/state.js'
   var playOverlay = director.playOverlay
   var endSegment = director.endSegment
 
-  var frameBudget = 0
-  var animationElapsed = 0
+  let frameTimer = 0
+  let nextFrame = 0
+  let lastActivity = performance.now()
+  let interactiveUntil = 0
+  const suspended = () => document.hidden || window.closureCompanion?.suspended
+
+  function targetFps(now) {
+    if (!settings.lowPower) return settings.fps
+    if (dragApi?.isDragging() || pet.segment || now < interactiveUntil) {
+      lastActivity = now
+      return settings.fps
+    }
+    if (layers.work || layers.overlay || stateApi?.getState()?.work?.active) {
+      lastActivity = now
+      return Math.min(30, settings.fps)
+    }
+    return now - lastActivity >= 60000 ? 8 : 15
+  }
+
+  function wakeInteraction() {
+    interactiveUntil = performance.now() + 1500
+    if (frameTimer) {
+      clearTimeout(frameTimer)
+      frameTimer = 0
+    }
+    nextFrame = 0
+    if (pet.state) resume()
+  }
+  window.addEventListener('pointerdown', wakeInteraction, true)
+
+  function scheduleFrame() {
+    frameTimer = 0
+    if (!suspended() && !pet.raf) pet.raf = requestAnimationFrame(frame)
+  }
 
   function frame(now) {
-    pet.raf = requestAnimationFrame(frame)
-    if (!pet.lastTime) {
-      pet.lastTime = now
+    pet.raf = 0
+    if (suspended()) return
+    const step = 1000 / targetFps(now)
+    // Keep a stable deadline across refresh rates. Use real time for Spine,
+    // so the 8 FPS idle loop runs at the same speed as the interactive loop.
+    if (now + 1 < nextFrame) {
+      scheduleFrame()
       return
     }
-    var elapsed = (now - pet.lastTime) / 1000
+    const dt = pet.lastTime ? Math.min(0.25, (now - pet.lastTime) / 1000) : 0
     pet.lastTime = now
-
-    frameBudget += elapsed
-    animationElapsed += Math.min(elapsed, 1 / 30)
-    var step = 1 / settings.fps
-    if (frameBudget < step - 0.001) return
-    // 保留不足一帧的余量，避免高刷屏每次舍入都丢时间。卡顿后仍只画一帧。
-    frameBudget -= Math.max(1, Math.floor(frameBudget / step)) * step
-    var dt = animationElapsed
-    animationElapsed = 0
+    nextFrame = Math.max(now, nextFrame + step)
+    if (nextFrame <= now) nextFrame = now + step
+    const delay = nextFrame - performance.now() - 12
+    if (delay > 5) frameTimer = setTimeout(scheduleFrame, delay)
+    else scheduleFrame()
 
     pet.state.update(dt)
     // 思考循环：手动推相位（entry.timeScale 已置 0，update 不会自己走）
@@ -280,19 +311,22 @@ import { createState } from './io/state.js'
   }
 
   function resume() {
-    if (!pet.raf && !document.hidden) pet.raf = requestAnimationFrame(frame)
+    if (!frameTimer) scheduleFrame()
   }
 
   function stop() {
     if (pet.raf) cancelAnimationFrame(pet.raf)
     pet.raf = 0
     pet.lastTime = 0
-    frameBudget = 0
-    animationElapsed = 0
+    clearTimeout(frameTimer)
+    frameTimer = 0
+    nextFrame = 0
   }
 
   // 页面卸载 / 客户端插件销毁时调用：撤掉监听、定时器与 DOM，可重复调用。
   function dispose() {
+    window.removeEventListener('pointerdown', wakeInteraction, true)
+    window.removeEventListener('closure-visibility', onVisibility)
     try { stop() } catch (err) {}
     if (startupTimer) { clearTimeout(startupTimer); startupTimer = 0 }
     if (resizeTimer) { clearTimeout(resizeTimer); resizeTimer = 0 }
@@ -334,12 +368,12 @@ import { createState } from './io/state.js'
 
   function onVisibility() {
     if (window.__dshClosurePet.phase !== 'running') return
-    if (document.hidden) {
+    if (suspended()) {
       if (dragApi) dragApi.cancelDrag() // 切后台时可能收不到 pointerup，先把挡板和拦截器撤掉
       audio.stopVoice()
       closePanel()
       stop()
-      if (!standalone) setPollInterval(5000)
+      if (!standalone) setPollInterval(0)
     } else {
       resume()
       if (startupPending && startupPending.companion && !startupTimer) {
@@ -352,6 +386,7 @@ import { createState } from './io/state.js'
     }
   }
   document.addEventListener('visibilitychange', onVisibility)
+  window.addEventListener('closure-visibility', onVisibility)
 
   function resetPosition() {
     pet.pos = defaultPos()
@@ -372,7 +407,7 @@ import { createState } from './io/state.js'
   // ————————————————————— 气泡（像素风）—————————————————————
   // 实现在 ui/bubble.js；实例在组合阶段创建。
   var bubbleApi = null
-  function showBubble(eventText, eventMs) { if (bubbleApi) bubbleApi.show(eventText, eventMs) }
+  function showBubble(...args) { if (bubbleApi) bubbleApi.show(...args) }
   function refreshBubble() { if (bubbleApi) bubbleApi.refresh() }
   function hideBubble() { if (bubbleApi) bubbleApi.hide() }
 
@@ -415,7 +450,7 @@ import { createState } from './io/state.js'
     clearTimeout(startupTimer)
     startupTimer = 0
     var p = startupPending
-    if (p && p.companion && document.hidden) return
+    if (p && p.companion && suspended()) return
     startupPending = null
     if (!p || !pet.state) return
     if (p.companion) {
@@ -458,29 +493,48 @@ import { createState } from './io/state.js'
 
   // ————————————————————— 组合：创建 UI 实例 —————————————————————
   // 此时函数声明已提升、var 别名都已赋值，依赖全部就绪。
-  panelUi = createPanel({
-    standalone, getRuntimeSettings: window.closureCompanion?.getRuntimeSettings,
-    setRuntimeSetting: window.closureCompanion?.setRuntimeSetting,
-    launchAgent: window.closureCompanion?.launchAgent,
-    quit: window.closureCompanion?.quit,
-    settings: settings, saveSettings: saveSettings, resolveFlip: resolveFlip,
-    layout: layout, repositionForAnchor: repositionForAnchor, applyOpacity: applyOpacity,
-    hideBubble: hideBubble, refreshBubble: () => { if (bubbleApi?.isShown()) refreshBubble() },
-    audioEnsure: audioEnsure, loadSounds: loadSounds, playSound: playSound,
-    updateVoice: audio.stopVoice,
-    previewVoice: (id) => {
-      if (!settings.voice || document.hidden) return Promise.resolve(false)
-      hideBubble()
-      return audio.playVoice(id, undefined, true)
-    },
-    stopVoicePreview: audio.stopPreview,
-    setVoiceVolume: audio.setVoiceVolume,
-    size: size, pet: pet, resetPosition: resetPosition, preview: director.preview,
+  panelUi = createQuickPanel({
+    wakeInteraction, standalone, settings, saveSettings, size, pet,
+    layout, repositionForAnchor, applyOpacity, hideBubble,
+    audioEnsure, loadSounds, playSound, updateVoice: audio.stopVoice,
+    showUsage: () => { closePanel(); return bubbleApi?.showQuota() },
   })
   bubbleApi = createBubble({
     standalone,
     getPetBounds: () => host.getBoundingClientRect(),
     getState: function () { return stateApi ? stateApi.getState() : null }, pet: pet, size: size, settings: settings, audio,
+  })
+  window.closureCompanion.controls.addEventListener('message', ({ data }) => {
+    switch (data.action) {
+      case 'status': closePanel(); break
+      case 'reset': resetPosition(); break
+      case 'usage': bubbleApi.showQuota(); break
+      case 'preview': director.preview(data.name, data.index); break
+      case 'listen':
+        if (settings.voice) {
+          hideBubble()
+          audio.playVoice(data.id, undefined, true).catch(console.error)
+        }
+        break
+      case 'stopPreview': audio.stopPreview(); break
+      case 'click': audioEnsure(); loadSounds(); playSound('click'); break
+    }
+  })
+  window.addEventListener('storage', event => {
+    if (event.key !== SETTINGS_KEY || !event.newValue) return
+    const updated = normalizeSettings(JSON.parse(event.newValue), settings)
+    const resize = updated.size !== settings.size
+    const stopAudio = updated.voice !== settings.voice || updated.voiceLanguage !== settings.voiceLanguage
+    Object.assign(settings, updated)
+    if (stopAudio) audio.stopVoice()
+    else audio.setVoiceVolume()
+    if (resize) { layout(); repositionForAnchor() }
+    resolveFlip()
+    applyOpacity()
+    if (!settings.bubble) hideBubble()
+    else if (bubbleApi.isShown()) refreshBubble()
+    wakeInteraction()
+    panelUi.sync()
   })
   stickerApi = createSticker({
     getState: function () { return stateApi ? stateApi.getState() : null }, pet: pet, size: size, settings: settings,
@@ -489,6 +543,8 @@ import { createState } from './io/state.js'
     layers: layers, playOverlay: playOverlay, syncAnimation: syncAnimation,
     showBubble: showBubble, hideDialogue: bubbleApi.hideDialogue, refreshBubble: refreshBubble, playSound: playSound,
     showDialogue: bubbleApi.showDialogue,
+    hideReminder: bubbleApi.hideReminder,
+    canRestoreReminder: bubbleApi.canRestoreReminder,
     resetActivity: () => { director.resetLocks(); pet.segment = null },
     scheduleStartup: scheduleStartup,
     settings: settings, saveSettings: saveSettings,
@@ -592,7 +648,7 @@ import { createState } from './io/state.js'
       applyOpacity()
       playLoop('Idle', true)
       start()
-      if (!standalone) startPolling()
+      if (!standalone && !suspended()) startPolling()
       loadHostConfig()
       loadSounds()
       log('启动完成', names.length, 'animations · size', settings.size, '· mirror', settings.mirror)
@@ -608,7 +664,8 @@ import { createState } from './io/state.js'
         segments: function () { return [segmentRange(0), segmentRange(1)] },
         openPanel: openPanel,
         closePanel: closePanel,
-        get settings() { return { mirror: settings.mirror, size: settings.size, bubble: settings.bubble, bubbleFontSize: settings.bubbleFontSize, bubbleScale: settings.bubbleScale, opacity: settings.opacity, sound: settings.sound, volume: settings.volume } },
+        get lowPower() { return settings.lowPower },
+        get settings() { return { lowPower: settings.lowPower, mirror: settings.mirror, size: settings.size, bubble: settings.bubble, bubbleFontSize: settings.bubbleFontSize, bubbleScale: settings.bubbleScale, opacity: settings.opacity, sound: settings.sound, volume: settings.volume } },
         get split() { return INTERACT_SPLIT },
         setSettings: function (patch) {
           if (patch) {

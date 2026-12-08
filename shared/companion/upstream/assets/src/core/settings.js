@@ -26,7 +26,7 @@ var saveTimer = 0
 export function saveSettings(immediate) {
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify({
-      mirror: settings.mirror, size: settings.size, fps: settings.fps,
+      mirror: settings.mirror, size: settings.size, fps: settings.fps, lowPower: settings.lowPower,
       bubble: settings.bubble, opacity: settings.opacity,
       bubbleFontSize: settings.bubbleFontSize, bubbleScale: settings.bubbleScale,
       sound: settings.sound, volume: settings.volume,

@@ -12,53 +12,23 @@ import { createVoiceRotation } from '../core/voice-rotation.js'
 
 export function quotaLines(state) {
   const companion = state?.closureCompanion
-  const lines = Array.isArray(companion?.accounts)
-    ? companion.accounts.filter(account => account.connected === true).flatMap(accountLines)
-    : modelQuotaLines(companion)
+  const lines = []
+  const stamp = Date.parse(companion?.recordedAt)
+  if (Number.isFinite(stamp) && companion?.quota?.length) {
+    lines.push('日志记录 ' + new Date(stamp).toLocaleString('zh-CN'))
+    for (const { minutes, remaining } of companion.quota) {
+      const period = minutes % 1440 === 0 ? minutes / 1440 + ' 天' :
+        minutes % 60 === 0 ? minutes / 60 + ' 小时' : minutes + ' 分钟'
+      lines.push(period + '额度剩余 ' + Number(remaining.toFixed(1)) + '%')
+    }
+  }
   const usage = companion?.tokenUsage
   if (Number.isSafeInteger(usage?.turn) && usage.turn >= 0) {
     lines.push(`这轮用了 ${usage.turn.toLocaleString('zh-CN')} Token`)
   }
   if (Number.isSafeInteger(usage?.total) && usage.total >= 0) {
-    const observed = usage.scope === 'observed' || (companion.host === 'dsh' && usage.scope !== 'conversation')
-    const label = observed ? '本次联动已统计' : '这段对话共用了'
+    const label = '这段对话共用了'
     lines.push(`${label} ${usage.total.toLocaleString('zh-CN')} Token`)
-  }
-  return lines
-}
-
-function accountLines(account) {
-  const prefix = account.name || account.host
-  if (account.host === 'workbuddy' && account.credits) {
-    return [`WorkBuddy 积分${account.credits.unlimited ? '不限量' : '还剩 ' + account.credits.balance}`]
-  }
-  if (account.host === 'dsh' && account.accountStatus === 'ready') {
-    const walletLine = (wallet, bonus) => `DSH ${bonus ? '赠送余额' : '官方余额'} ${Number(wallet.balance).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 6 })} ${wallet.currency}`
-    const result = [...(account.wallets || []).map(v => walletLine(v, false)), ...(account.bonusWallets || []).map(v => walletLine(v, true))]
-    return result.length ? result : ['DSH 官方余额：暂无钱包']
-  }
-  if (account.host === 'codex') {
-    const values = modelQuotaLines(account)
-    return values.length ? values.map(line => prefix + ' ' + line) : ['Codex：官方账户额度暂不可用']
-  }
-  if (account.host === 'antigravity') {
-    if (account.accountStatus === 'disconnected') return ['Antigravity：等待额度连接']
-    const values = modelQuotaLines({ quota: account.quota })
-    return values.length ? values.map(line => prefix + ' ' + line) : ['Antigravity：模型额度暂不可用']
-  }
-  const message = { 'signed-out': '未登录官方账号', unavailable: '官方余额暂不可用', disconnected: '等待连接', checking: '正在查询余额' }[account.accountStatus] || '等待官方余额'
-  return [`${prefix}：${message}`]
-}
-
-function modelQuotaLines(companion) {
-  const lines = []
-  for (const { minutes, remaining } of companion?.quota || []) {
-    const window = minutes % 1440 === 0 ? minutes / 1440 + ' 天'
-      : minutes % 60 === 0 ? minutes / 60 + ' 小时' : minutes + ' 分钟'
-    lines.push(`${window}额度还剩 ${Math.round(remaining * 10) / 10}%`)
-  }
-  if (companion?.credits) {
-    lines.push(`ChatGPT 积分${companion.credits.unlimited ? '不限量' : '还剩 ' + companion.credits.balance}`)
   }
   return lines
 }
@@ -313,7 +283,8 @@ export function createBubble(deps) {
     var s = getState()
     if (bubbleMode === 'quota') {
       const usage = quotaLines(s)
-      return usage.length ? usage : ['还没有连接应用，请在右键菜单开启联动。']
+      return usage.length ? usage : [s?.closureCompanion?.following ? '当前会话暂无用量记录' :
+        s?.closureCompanion ? '等待 Codex 写入会话记录' : '请在右键菜单开启 Codex 联动']
     }
     if (interactionText) return [interactionText]
     if (s?.closureCompanion) return lines
@@ -437,7 +408,9 @@ export function createBubble(deps) {
     showBubble(eventText, eventMs, dialogue[id][1], mode)
     taskDialogueShown = true
     audio.playVoice(id, (duration) => {
+      if (mode === 'reminder') return
       const visibleFor = Math.max(BUBBLE_HIDE_MS, eventMs, duration + 250)
+      if (mode === 'answer') bubbleEventUntil = Date.now() + duration + 250
       if (eventText) bubbleEventUntil = Date.now() + visibleFor
       scheduleHide(visibleFor)
     }).catch(() => {})
@@ -459,8 +432,8 @@ export function createBubble(deps) {
     interactionText = clickedLine
     if (eventText) {
       bubbleEventText = eventText
-      bubbleEventUntil = Date.now() + (eventMs || 3600)
-      bubbleMode = 'event'
+      bubbleEventUntil = mode === 'reminder' ? Infinity : Date.now() + (eventMs || 3600)
+      bubbleMode = mode === 'reminder' ? 'reminder' : 'event'
     } else {
       bubbleEventText = ''
       bubbleEventUntil = 0
@@ -476,7 +449,8 @@ export function createBubble(deps) {
     var hideIn = bubbleMode === 'event'
       ? Math.max(700, bubbleEventUntil - Date.now())
       : BUBBLE_HIDE_MS
-    scheduleHide(hideIn)
+    if (bubbleMode === 'reminder') clearTimeout(bubbleHideTimer)
+    else scheduleHide(hideIn)
     if (!bubbleTickTimer) {
       bubbleTickTimer = setInterval(function () {
         if (!bubbleShown) {
@@ -520,5 +494,7 @@ export function createBubble(deps) {
 
   ensureFont()
   return { show: showBubble, showDialogue, showQuota: showQuota, showInteraction: showInteraction, refresh: refreshBubble, follow: followBubble, hide: hideBubble,
+    canRestoreReminder: () => !bubbleShown,
+    hideReminder: () => { if (bubbleMode === 'reminder') hideBubble() },
     hideDialogue: () => { if (bubbleMode !== 'quota') hideBubble() }, dispose: dispose, isShown: function () { return bubbleShown } }
 }

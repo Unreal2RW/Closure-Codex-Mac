@@ -31,6 +31,7 @@ export const SETTINGS_DEFAULTS = Object.freeze({
   mirror: 'auto',
   size: 1,
   fps: FPS_MAX,
+  lowPower: false,
   bubble: true,
   bubbleFontSize: 24,
   bubbleScale: 1,
@@ -69,6 +70,7 @@ export function normalizeSettings(raw, base) {
   if (raw.mirror === 'auto' || raw.mirror === 'always' || raw.mirror === 'never') out.mirror = raw.mirror
   const size = Number(raw.size)
   if (Number.isFinite(size)) out.size = Math.min(SIZE_MAX, Math.max(SIZE_MIN, size))
+  if (typeof raw.lowPower === 'boolean') out.lowPower = raw.lowPower
   if (Number.isFinite(raw.fps)) out.fps = Math.min(FPS_MAX, Math.max(FPS_MIN, Math.round(raw.fps)))
   if (typeof raw.bubble === 'boolean') out.bubble = raw.bubble
   if (Number.isFinite(raw.bubbleFontSize)) out.bubbleFontSize = Math.min(BUBBLE_FONT_MAX, Math.max(BUBBLE_FONT_MIN, Math.round(raw.bubbleFontSize)))

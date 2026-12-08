@@ -13,7 +13,7 @@ function button(label, action) {
   return element
 }
 
-export function createVoiceQueues({ settings, saveSettings, previewVoice, stopVoicePreview, positionPanel, standalone }) {
+export function createVoiceQueues({ settings, saveSettings, previewVoice, stopVoicePreview, standalone }) {
   let scene = 'start'
   let group = ''
   const menu = document.createElement('details')
@@ -152,14 +152,12 @@ export function createVoiceQueues({ settings, saveSettings, previewVoice, stopVo
       listen.title = settings.voice ? '' : '请先开启角色配音'
     }
     catalogTitle.textContent = '待选语音（' + visibleCount + '）'
-    positionPanel()
   }
 
   menu.addEventListener('toggle', () => {
     if (menu.open) refresh()
     else {
       stopVoicePreview()
-      positionPanel()
     }
   })
   return { menu, refresh }

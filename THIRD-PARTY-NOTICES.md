@@ -1,4 +1,45 @@
-# 第三方许可与素材版权声明
+# Closure for Mac 第三方声明
+
+本项目移植自 [OndoP3901/Closure-Codex](https://github.com/OndoP3901/Closure-Codex)。macOS 版使用系统提供的 AppKit、Core Foundation 和 WebKit（WKWebView）。原 Windows 发行包的 WebView2、WorkBuddy、DSH 说明仅作为上游记录保留。
+
+## 代码、主题与素材
+
+| 内容 | 来源与许可 |
+| --- | --- |
+| 桌宠代码与可露希尔深色主题 | Copyright (c) 2026 FSYRG。保留上游 [MIT 许可](shared/companion/upstream/LICENSE)及[素材声明](shared/companion/upstream/NOTICE.md)。后者的 Windows 数据路径仅适用于原版。 |
+| 角色、音效与配音 | 《明日方舟》可露希尔 Spine 模型、贴图和界面音效版权归上海鹰角网络所有。干员及卫戍协议终端语音归游戏权利人所有。[配音记录](https://arknights.wiki.gg/wiki/Closure/Dialogue) |
+| 应用与菜单栏图标 | 参考 [PRTS 可露希尔立绘](https://prts.wiki/w/可露希尔)中的机器人重绘。黑白 SVG 位于 tauri/icons，原角色设计归游戏权利人所有。 |
+| Spine WebGL 与 Canvas 3.8 | Esoteric Software，[Spine Runtimes License](#notice-3)。 |
+| Fusion Pixel 12px 简体中文比例版 | TakWolf，[字体署名](#notice-4)及 [SIL OFL 1.1](#notice-5)。字形来源包括 [Ark Pixel](#notice-6)、[Cubic 11](#notice-7) 和 [Galmuri](#notice-8)。 |
+
+本移植版供个人非商业使用。代码许可不涵盖游戏素材、字体及第三方运行时的全部权利。
+
+## macOS 工程的 Rust 直接依赖
+
+版本来自 [Cargo.lock](tauri/Cargo.lock)，许可表达式来自本地 Cargo 缓存中相应版本的包清单。依赖范围由 [Cargo.toml](tauri/Cargo.toml) 指定。下表不含全部传递依赖，也不代表最终二进制的链接清单。
+
+| 包与源码 | 用途 | 上游许可 |
+| --- | --- | --- |
+| [core-foundation-sys 0.8.7](https://crates.io/crates/core-foundation-sys/0.8.7) | 直接依赖 | MIT OR Apache-2.0 |
+| [lewton 0.10.2](https://crates.io/crates/lewton/0.10.2) | 直接依赖 | MIT OR Apache-2.0 |
+| [notify 8.2.2](https://crates.io/crates/notify/8.2.2) | 直接依赖 | CC0-1.0 |
+| [objc2 0.6.5](https://crates.io/crates/objc2/0.6.5) | 直接依赖 | MIT |
+| [objc2-app-kit 0.3.2](https://crates.io/crates/objc2-app-kit/0.3.2) | 直接依赖 | Zlib OR Apache-2.0 OR MIT |
+| [rodio 0.21.1](https://crates.io/crates/rodio/0.21.1) | 直接依赖 | MIT OR Apache-2.0 |
+| [serde 1.0.229](https://crates.io/crates/serde/1.0.229) | 直接依赖 | MIT OR Apache-2.0 |
+| [serde_json 1.0.154](https://crates.io/crates/serde_json/1.0.154) | 直接依赖 | MIT OR Apache-2.0 |
+| [tauri 2.13.0](https://crates.io/crates/tauri/2.13.0) | 直接依赖 | Apache-2.0 OR MIT |
+| [tauri-build 2.8.0](https://crates.io/crates/tauri-build/2.8.0) | 构建 | Apache-2.0 OR MIT |
+| [tauri-plugin-autostart 2.7.0](https://crates.io/crates/tauri-plugin-autostart/2.7.0) | 直接依赖 | Apache-2.0 OR MIT |
+| [tauri-plugin-single-instance 2.5.5](https://crates.io/crates/tauri-plugin-single-instance/2.5.5) | 直接依赖 | Apache-2.0 OR MIT |
+| [tempfile 3.27.0](https://crates.io/crates/tempfile/3.27.0) | 直接依赖 | MIT OR Apache-2.0 |
+| [tokio 1.54.1](https://crates.io/crates/tokio/1.54.1) | 直接依赖 | MIT |
+| [toml 1.2.3+spec-1.1.0](https://crates.io/crates/toml/1.2.3+spec-1.1.0) | 直接依赖 | MIT OR Apache-2.0 |
+| [toml_edit 0.25.21+spec-1.1.0](https://crates.io/crates/toml_edit/0.25.21+spec-1.1.0) | 直接依赖 | MIT OR Apache-2.0 |
+
+## 附录 · 上游 Windows 发行包声明
+
+以下保留原版的组件版本、版权署名与许可全文。文中的“本版”和“本包”均指上游 Windows 版本。
 
 适用于「可露希尔的 Codex」v1.0.0 Windows x64 完整发行包。组件表中的数字指向本文件内的许可原文或署名，可离线查阅。
 

@@ -36,7 +36,55 @@ export function createState(deps) {
   var pollTimer = 0
   var pollTimerMs = 0
   var lastState = null
+  const snapshots = new Map()
+  const announced = new Set()
+  let visibleRequest = null
+
+  function updateReminder(s, prev, key, now) {
+    const input = s.userInput
+    const age = now - Date.parse(input?.at)
+    const limit = input?.scene === 'possibleApproval' ? 30000 : 600000
+    const ongoing = input?.scene !== 'possibleApproval' && announced.has(key + ':' + input?.seq)
+    const valid = input?.seq && (ongoing || (age >= -2000 && age < limit))
+    const id = valid ? key + ':' + input.seq : null
+    const previous = visibleRequest
+    if (previous && previous !== id) {
+      deps.hideReminder()
+      visibleRequest = null
+    }
+    if (!id) {
+      if (prev?.userInput?.scene === 'question' &&
+          input?.answered > prev.userInput.answered &&
+          announced.has(key + ':' + prev.userInput.seq)) {
+        return deps.showDialogue('answer') ? 'answer' : false
+      }
+      return false
+    }
+    const message = {
+      question: '博士，Codex 在等你回答。',
+      approval: '博士，Codex 有操作需要你确认。',
+      possibleApproval: 'Codex 可能在等待授权，请查看请求。',
+    }[input.scene]
+    if (!message) return false
+    if (announced.has(id)) {
+      // Restore after viewing usage or switching back, without replaying audio.
+      if (settings.bubble && deps.canRestoreReminder()) showBubble(message, 0, '', 'reminder')
+      visibleRequest = id
+      return true
+    }
+    if (!deps.showDialogue('question', message, 0, 'reminder')) {
+      if (!settings.bubble) return false
+      showBubble(message, 0, '', 'reminder')
+    }
+    visibleRequest = id
+    announced.add(id)
+    if (announced.size > 128) announced.delete(announced.values().next().value)
+    return true
+  }
+  let pendingDialogue = null
+  let polling = false
   var toolPlayTimes = []
+  let lastToolFailure = -Infinity
   var TOOL_MIN_GAP = 1200      // 同类事件最小间隔
   var TOOL_WINDOW = 10000      // 限流窗口
   var TOOL_WINDOW_MAX = 3      // 窗口内最多播几次
@@ -66,11 +114,27 @@ export function createState(deps) {
 
   function applyState(s) {
     if (!s || typeof s !== 'object') return
+    // Hidden windows cannot show dialogue. Keep the last visible baseline.
+    if (document.hidden || window.closureCompanion?.suspended) return
     var prev = lastState
-    lastState = s
+    const key = s.closureCompanion?.focusKey
     var first = !prev
     const focusChanged = !first && (s.closureCompanion?.focusKey ?? null) !== (prev.closureCompanion?.focusKey ?? null)
     if (focusChanged) {
+      visibleRequest = null
+      prev = snapshots.get(key) || null
+      // The first sample after switching can already contain the entire turn.
+      // Only replay its latest transition, never the chat's historical totals.
+      const age = Date.now() - Date.parse(s.turnEventAt)
+      if (!prev && s.closureCompanion?.following && age >= -2000 && age <= 15000) {
+        const active = Boolean(s.work?.active)
+        prev = {
+          ...s,
+          turnStartSeq: Math.max(0, s.turnStartSeq - (active ? 1 : 0)),
+          turnEnd: { ...s.turnEnd, seq: Math.max(0, s.turnEnd.seq - (active ? 0 : 1)) },
+        }
+      }
+      pendingDialogue = null
       deps.hideDialogue?.()
       deps.resetActivity?.()
       toolPlayTimes = []
@@ -118,14 +182,30 @@ export function createState(deps) {
       layers.base = low ? 'Sad_Idle' : 'Idle'
     }
 
+    const inputSpoken = updateReminder(s, prev, key, now)
+    if (inputSpoken) pendingDialogue = null
     if (prev) {
       var prevTurnEnd = (prev.turnEnd && prev.turnEnd.seq) || 0
       var curTurnEnd = (s.turnEnd && s.turnEnd.seq) || 0
       var kind = (s.turnEnd && s.turnEnd.kind) || 'completed'
-      var terminalFailure = curTurnEnd > prevTurnEnd && kind !== 'completed'
+      // Project recency is a completion hint, not a verified success status.
+      const showCompletion = kind === 'completed' || kind === 'projectUpdate'
+      var terminalFailure = curTurnEnd > prevTurnEnd && !showCompletion
       var prevErrCount = (prev.errors && prev.errors.count) || 0
       var curErrCount = (s.errors && s.errors.count) || 0
-      if (s.tools && prev.tools && s.tools.fail === prev.tools.fail && s.tools.ok > prev.tools.ok) {
+      // A short tool call may start and finish between two samples.
+      const toolFeedback = !inputSpoken && active && !focusChanged && !newTurn && curTurnEnd === prevTurnEnd &&
+        curErrCount === prevErrCount && s.tools && prev.tools
+      const toolFailed = !inputSpoken && !focusChanged && !terminalFailure && curErrCount === prevErrCount &&
+        s.tools?.fail > prev.tools?.fail && now - lastToolFailure >= 10000
+      if (toolFailed) {
+        lastToolFailure = now
+        // Show the message immediately even when an animation is queued.
+        showBubble('博士，刚才有个工具没跑成功。', 3000)
+        playSound('fail')
+        playOverlay('Sad_Begin')
+      }
+      if (toolFeedback && s.tools.fail === prev.tools.fail && s.tools.ok > prev.tools.ok) {
         const successCount = s.tools.ok - prev.tools.ok
         // 一次轮询合并了多次成功时，保留每次工具成功原有的庆祝概率。
         if (Math.random() < 1 - Math.pow(1 - HAPPY_CHANCE, successCount)) celebrateToolSuccess()
@@ -136,14 +216,10 @@ export function createState(deps) {
       }
       // 本轮结束（turn/end）：完成 / 中断 / 出错各给一句反馈
       const canSpeak = curErrCount <= prevErrCount
-      const inputScene = s.userInput?.scene
-      const inputSpoken = s.closureCompanion && canSpeak && !terminalFailure &&
-        (s.userInput?.seq ?? 0) > (prev.userInput?.seq ?? 0) &&
-        (inputScene === 'question' || inputScene === 'answer') && deps.showDialogue(inputScene)
       if (curTurnEnd > prevTurnEnd) {
-        if (kind === 'completed') {
-          if (canSpeak && !inputSpoken) {
-            if (s.closureCompanion) deps.showDialogue('completion')
+        if (showCompletion) {
+          if (canSpeak && (!inputSpoken || inputSpoken === 'answer')) {
+            if (s.closureCompanion) pendingDialogue = { scene: 'completion', until: now + 15000 }
             else if (!layers.overlay) showBubble()
           }
         } else if (kind === 'error') {
@@ -155,9 +231,15 @@ export function createState(deps) {
           react('Sad_Begin', '欸，这轮停了。博士，还接着做吗？', 'turnfail')
         }
       } else if (s.closureCompanion && newTurn && canSpeak && !inputSpoken) {
-        deps.showDialogue('start')
+        pendingDialogue = { scene: 'start', until: now + 15000 }
       }
-      if (s.closureCompanion && canSpeak && !terminalFailure && !inputSpoken) {
+      // A full turn can arrive between polls. Prefer the current active turn.
+      if (newTurn && active && !inputSpoken) pendingDialogue = { scene: 'start', until: now + 15000 }
+      else if (terminalFailure || inputSpoken === true) pendingDialogue = null
+      if (toolFailed && pendingDialogue?.scene === 'start') pendingDialogue = null
+      if (!inputSpoken && pendingDialogue && (now >= pendingDialogue.until ||
+          deps.showDialogue(pendingDialogue.scene))) pendingDialogue = null
+      if (!pendingDialogue && s.closureCompanion && canSpeak && !terminalFailure && !inputSpoken) {
         if (workSince !== null && !workingSpoken && now - workSince >= WORKING_VOICE_DELAY) {
           workingSpoken = deps.showDialogue('working')
         } else if (idleSince !== null && !idleSpoken && now - idleSince >= IDLE_VOICE_DELAY) {
@@ -169,17 +251,28 @@ export function createState(deps) {
           s.period === 'peak' ? '开始按原价收费了哦博士~' : '可露希尔大减价时间到~\n冲啊博士！')
       }
     }
+    lastState = s
+    snapshots.delete(key)
+    snapshots.set(key, s)
+    if (snapshots.size > 16) snapshots.delete(snapshots.keys().next().value)
     // 气泡开着的时候顺带刷新数字（余额 / 倒计时）
     if (isBubbleShown()) refreshBubble()
     syncAnimation(false)
   }
 
-  function pollState() {
-    const request = window.closureCompanion?.getLinkedState
-    return (request ? request() : fetch(PREFIX + '/state', { cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.json() : null }))
-      .then(function (s) { try { applyState(s) } catch (err) {} })
-      .catch(function () { /* 路由不可用就纯待机，不报错 */ })
+  async function pollState() {
+    if (polling || document.hidden || window.closureCompanion?.suspended) return
+    polling = true
+    try {
+      const request = window.closureCompanion?.getLinkedState
+      const state = request ? await request() :
+        await fetch(PREFIX + '/state', { cache: 'no-store' }).then(r => r.ok ? r.json() : null)
+      applyState(state)
+    } catch (error) {
+      console.warn('桌宠联动更新失败', error)
+    } finally {
+      polling = false
+    }
   }
 
   function startPolling() {
@@ -187,12 +280,12 @@ export function createState(deps) {
     setPollInterval(1000)
   }
 
-  // 前台 1s 轮询；后台降到 5s（省电，且后台本来就看不到）
+  // 隐藏或锁屏时停用轮询，恢复后立即同步。
   function setPollInterval(ms) {
     if (pollTimer && pollTimerMs === ms) return
     if (pollTimer) clearInterval(pollTimer)
     pollTimerMs = ms
-    pollTimer = setInterval(pollState, ms)
+    pollTimer = ms > 0 ? setInterval(pollState, ms) : 0
   }
 
   // 宿主侧持久化设置（$DSH_HOME/.dshcl.json）优先于 localStorage

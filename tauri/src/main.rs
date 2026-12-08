@@ -1,70 +1,91 @@
-#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-
-mod antigravity;
+mod theme;
+mod attention;
 mod audio;
-mod codex;
 mod cursor;
-mod install;
-mod launch;
-mod linked;
-mod settings;
-#[cfg(test)]
-mod tests;
-mod windows;
-mod workbuddy;
+mod screens;
+mod codex;
 
-use std::{
-    path::{Path, PathBuf},
-    sync::{
-        atomic::{AtomicBool, Ordering},
-        Mutex,
-    },
-    thread,
-    time::Duration,
-};
-
+use std::sync::atomic::{AtomicBool, Ordering};
 use cursor::{Cursor, Sample};
-use install::{Installs, Product};
-use linked::{Host, Hub};
-use serde_json::{json, Value};
-use settings::Runtime;
-use tauri::{
-    ipc::Channel, AppHandle, Manager, PhysicalPosition, PhysicalSize, State, WebviewUrl,
-    WebviewWindow, WebviewWindowBuilder,
-};
-
-struct Options {
-    smoke: bool,
-    canvas: bool,
-    profile: PathBuf,
-}
+use tauri::{ipc::Channel, AppHandle, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 #[derive(Default)]
 struct Ready(AtomicBool);
-
-#[derive(Default)]
-struct TrayReveal(AtomicBool);
 
 fn reveal_pet(app: &AppHandle) {
     let Some(window) = app.get_webview_window("pet") else {
         return;
     };
-    app.state::<TrayReveal>().0.store(true, Ordering::Release);
-    if let Ok(Some(monitor)) = window
-        .cursor_position()
-        .and_then(|point| window.monitor_from_point(point.x, point.y))
-    {
-        let _ = window.set_position(monitor.work_area().position);
-        let _ = window.set_size(monitor.work_area().size);
-    }
+    let target = window.clone();
+    let _ = window.run_on_main_thread(move || {
+        let _ = screens::place(&target);
+    });
     if app.state::<Ready>().0.load(Ordering::Acquire) {
         let _ = window.show();
     }
 }
 
+#[tauri::command]
+fn login_start(app: AppHandle, enabled: Option<bool>) -> Result<bool, String> {
+    use tauri_plugin_autostart::ManagerExt;
+    let login = app.autolaunch();
+    if let Some(enable) = enabled {
+        let result = if enable { login.enable() } else { login.disable() };
+        result.map_err(|e| e.to_string())?;
+    }
+    login.is_enabled().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_codex() -> Result<(), String> {
+    let status = std::process::Command::new("/usr/bin/open")
+        .args(["-a", "Codex"]).status().map_err(|e| e.to_string())?;
+    if status.success() { Ok(()) } else { Err("无法打开 Codex，请确认应用已安装".into()) }
+}
+
+#[tauri::command]
+async fn open_settings(app: AppHandle) -> Result<(), String> {
+    let settings = match app.get_webview_window("settings") {
+        Some(window) => window,
+        None => WebviewWindowBuilder::new(
+            &app, "settings", WebviewUrl::App("settings.html".into()),
+        )
+        .title("可露希尔 · 设置")
+        .inner_size(560.0, 670.0)
+        .min_inner_size(460.0, 420.0)
+        .center()
+        .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+        .on_navigation(|url| url.scheme() == "tauri" && url.host_str() == Some("localhost"))
+        .build().map_err(|error| error.to_string())?,
+    };
+    settings.unminimize().map_err(|error| error.to_string())?;
+    settings.show().map_err(|error| error.to_string())?;
+    settings.set_focus().map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn close_settings(window: WebviewWindow) -> Result<(), String> {
+    if window.label() != "settings" { return Err("无效的设置窗口".into()); }
+    window.close().map_err(|error| error.to_string())
+}
+
 fn tray_action(app: &AppHandle, id: &str) {
     match id {
+        "settings" => {
+            let handle = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(error) = open_settings(handle).await {
+                    eprintln!("设置窗口打开失败：{error}");
+                }
+            });
+        }
         "show-pet" => reveal_pet(app),
+        "open-codex" => {
+            if let Err(error) = open_codex() { eprintln!("{error}"); }
+        }
+        "hide-pet" => {
+            if let Some(window) = app.get_webview_window("pet") { let _ = window.hide(); }
+        }
         "quit-pet" => app.exit(0),
         _ => {}
     }
@@ -76,15 +97,17 @@ fn create_tray(app: &AppHandle) -> tauri::Result<()> {
         tray::TrayIconBuilder,
     };
     let show = MenuItem::with_id(app, "show-pet", "显示桌宠", true, None::<&str>)?;
+    let hide = MenuItem::with_id(app, "hide-pet", "隐藏桌宠", true, None::<&str>)?;
+    let codex = MenuItem::with_id(app, "open-codex", "打开 Codex", true, None::<&str>)?;
+    let settings = MenuItem::with_id(app, "settings", "设置…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit-pet", "退出", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &quit])?;
-    let mut tray = TrayIconBuilder::with_id("pet")
+    let menu = Menu::with_items(app, &[&show, &hide, &codex, &settings, &quit])?;
+    let tray = TrayIconBuilder::with_id("pet")
+        .icon(tauri::image::Image::from_bytes(include_bytes!("../icons/closure-tray.png"))?)
+        .icon_as_template(true)
         .tooltip("可露希尔 · 桌宠")
         .menu(&menu)
         .on_menu_event(|app, event| tray_action(app, event.id.as_ref()));
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
     tray.build(app)?;
     Ok(())
 }
@@ -93,143 +116,29 @@ fn create_tray(app: &AppHandle) -> tauri::Result<()> {
 fn frontend_ready(
     window: WebviewWindow,
     ready: State<'_, Ready>,
-    runtime: State<'_, Runtime>,
 ) -> Result<(), String> {
     window
         .set_ignore_cursor_events(true)
         .map_err(|error| error.to_string())?;
     ready.0.store(true, Ordering::Release);
-    if runtime.test || runtime.get().show_outside_codex {
-        window.show().map_err(|error| error.to_string())?;
-    }
+    window.show().map_err(|error| error.to_string())?;
     Ok(())
 }
 
 #[tauri::command]
-fn start_cursor(window: WebviewWindow, cursor: State<'_, Cursor>, channel: Channel<Sample>) {
+fn start_cursor(
+    window: WebviewWindow, cursor: State<'_, Cursor>, channel: Channel<Sample>,
+    monitor: State<'_, codex::Monitor>, linked: bool,
+) {
+    if !linked { monitor.disconnect(); }
     cursor.start(window, channel);
 }
 
-fn settings_value(runtime: &Runtime, hub: &Hub) -> Value {
-    let settings = runtime.get();
-    let mut value = json!(settings);
-    value["startupError"] = json!(*runtime.startup_error.lock().unwrap());
-    value["integrations"] = hub.status(settings);
-    value
-}
-
-#[tauri::command]
-fn runtime_settings(runtime: State<'_, Runtime>, hub: State<'_, Hub>) -> Value {
-    settings_value(&runtime, &hub)
-}
-
-#[tauri::command]
-fn set_runtime_setting(
-    runtime: State<'_, Runtime>,
-    hub: State<'_, Hub>,
-    key: String,
-    enabled: bool,
-) -> Value {
-    match runtime.set(&key, enabled) {
-        Ok(_) => {
-            let mut value = settings_value(&runtime, &hub);
-            value["ok"] = json!(true);
-            value
-        }
-        Err(error) => {
-            eprintln!("Closure runtime setting: {error}");
-            json!({"ok":false,"error":"设置未保存，请重试。"})
-        }
-    }
-}
-
-#[tauri::command]
-fn linked_state(runtime: State<'_, Runtime>, hub: State<'_, Hub>) -> Value {
-    hub.snapshot(runtime.get())
-}
-
-#[derive(Default)]
-struct LaunchLock(tokio::sync::Mutex<()>);
-
-#[tauri::command]
-async fn launch_agent(agent: launch::Agent, app: AppHandle) -> Result<Value, String> {
-    let lock = app.state::<LaunchLock>();
-    let _guard = lock
-        .0
-        .try_lock()
-        .map_err(|_| "正在启动联动应用，请稍候。")?;
-    let runtime = app.state::<Runtime>();
-    let theme_enabled = runtime.get().theme_enabled;
-    if !runtime.test {
-        let launcher = app.clone();
-        let owner = app
-            .get_webview_window("pet")
-            .and_then(|w| w.hwnd().ok())
-            .map_or(0, |hwnd| hwnd.0 as isize);
-        tauri::async_runtime::spawn_blocking(move || {
-            agent.open(&launcher.state::<Installs>(), theme_enabled, owner)
-        })
-        .await
-        .map_err(|_| "启动应用时发生错误。")??;
-    }
-    runtime
-        .set(agent.setting(), true)
-        .map_err(|_| "应用已启动，联动设置未保存。")?;
-    let mut result = settings_value(&runtime, &app.state::<Hub>());
-    result["ok"] = json!(true);
-    Ok(result)
-}
-
-#[cfg(windows)]
-#[tauri::command]
-fn smoke_cursor_passthrough(
-    window: WebviewWindow,
-    options: State<'_, Options>,
-) -> Result<bool, String> {
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetWindowLongPtrW, GWL_EXSTYLE, WS_EX_TRANSPARENT,
-    };
-
-    if !options.smoke {
-        return Err("Window inspection requires smoke mode.".into());
-    }
-    let handle = window.hwnd().map_err(|error| error.to_string())?;
-    // The HWND belongs to the live Tauri window supplied by this command.
-    let style = unsafe { GetWindowLongPtrW(handle.0, GWL_EXSTYLE) };
-    Ok(style & WS_EX_TRANSPARENT as isize != 0)
-}
 
 #[tauri::command]
 fn frontend_failed(app: AppHandle, message: String) {
-    eprintln!("桌宠前端启动失败：{message}");
+    eprintln!("桌宠启动失败：{message}");
     app.exit(1);
-}
-
-#[tauri::command]
-fn smoke_result(app: AppHandle, options: State<'_, Options>, message: Option<String>) {
-    if options.smoke {
-        if let Some(message) = message {
-            eprintln!("{message}");
-            app.exit(1);
-        } else {
-            let window = app.get_webview_window("pet").unwrap();
-            if app.tray_by_id("pet").is_none() || window.hide().is_err() {
-                eprintln!("Could not prepare hidden pet for the tray test");
-                app.exit(1);
-                return;
-            }
-            tray_action(&app, "show-pet");
-            if !window.is_visible().unwrap_or(false)
-                || !app.state::<TrayReveal>().0.load(Ordering::Acquire)
-            {
-                eprintln!("Tray did not reveal the hidden pet");
-                app.exit(1);
-                return;
-            }
-            println!("Tauri companion smoke passed");
-            tray_action(&app, "quit-pet");
-        }
-    }
 }
 
 #[tauri::command]
@@ -237,335 +146,49 @@ fn quit(app: AppHandle) {
     app.exit(0);
 }
 
-fn create_window(app: &AppHandle, options: &Options) -> tauri::Result<()> {
-    let runtime = app.state::<Runtime>();
-    let mut page = format!("index.html?codexLinked={}", runtime.get().linked());
-    if options.smoke {
-        page.push_str("&smoke=1");
-    }
-    if options.canvas {
-        page.push_str("&canvas=1");
-    }
-    let window = WebviewWindowBuilder::new(app, "pet", WebviewUrl::App(PathBuf::from(page)))
-        .title("可露希尔 · 桌宠")
-        .visible(false)
+fn create_window(app: &AppHandle) -> tauri::Result<()> {
+    let window = WebviewWindowBuilder::new(app, "pet", WebviewUrl::App("index.html".into()))
+        .title("可露希尔")
+        .visible(true)
         .focused(false)
         .focusable(false)
         .decorations(false)
         .shadow(false)
         .resizable(false)
-        .skip_taskbar(true)
         .always_on_top(true)
+        .visible_on_all_workspaces(true)
         .transparent(true)
-        .use_https_scheme(true)
         .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
-        .on_navigation(|url| url.scheme() == "https" && url.host_str() == Some("tauri.localhost"))
-        .data_directory(options.profile.join("webview"))
+        .on_navigation(|url| url.scheme() == "tauri" && url.host_str() == Some("localhost"))
         .build()?;
-    if !options.smoke {
-        let recover = window.clone();
-        window.with_webview(move |view| {
-            use webview2_com::ProcessFailedEventHandler;
-            let result = unsafe { view.controller().CoreWebView2() }.and_then(|webview| {
-                let handler = ProcessFailedEventHandler::create(Box::new(move |_, args| {
-                    use webview2_com::Microsoft::Web::WebView2::Win32::{
-                        COREWEBVIEW2_PROCESS_FAILED_KIND,
-                        COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED,
-                        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
-                        COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE,
-                    };
-                    let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
-                    if args.is_some_and(|args| unsafe { args.ProcessFailedKind(&mut kind) }.is_ok())
-                        && matches!(
-                            kind,
-                            COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
-                                | COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
-                                | COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE
-                        )
-                    {
-                        let _ = recover.set_ignore_cursor_events(true);
-                        recover.app_handle().exit(1);
-                    }
-                    Ok(())
-                }));
-                let mut token = 0;
-                unsafe { webview.add_ProcessFailed(&handler, &mut token) }
-            });
-            if let Err(error) = result {
-                eprintln!("WebView2 ProcessFailed registration: {error}");
-            }
-        })?;
+    window.set_ignore_cursor_events(true)?;
+    if let Err(error) = screens::place(&window) {
+        eprintln!("显示器定位失败：{error}");
     }
-    if options.smoke {
-        window.set_position(PhysicalPosition::new(-30_000, -30_000))?;
-        window.set_size(PhysicalSize::new(900, 620))?;
-    } else if let Some(monitor) = window
-        .cursor_position()
-        .ok()
-        .and_then(|point| window.monitor_from_point(point.x, point.y).ok().flatten())
-        .or(window.primary_monitor()?)
-    {
-        let area = monitor.work_area();
-        window.set_position(area.position)?;
-        window.set_size(area.size)?;
-    }
-    let watchdog = window.clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        std::thread::sleep(Duration::from_secs(25));
-        let testing = watchdog.app_handle().state::<Options>().smoke;
-        if testing
-            || !watchdog
-                .app_handle()
-                .state::<Ready>()
-                .0
-                .load(Ordering::Acquire)
-        {
-            eprintln!("桌宠启动或冒烟测试超时。");
-            watchdog.app_handle().exit(1);
-        }
-    });
     Ok(())
 }
 
-fn start_runtime(app: &AppHandle, local: &Path) {
-    let codex_app = app.clone();
-    let codex_local = local.to_path_buf();
-    thread::spawn(move || {
-        let mut codex = codex::Codex::default();
-        let mut enabled = false;
-        loop {
-            let needed = codex_app.state::<Runtime>().get().codex_linked;
-            if needed {
-                codex_app.state::<Hub>().set(0, codex.tick(&codex_local));
-            } else if enabled {
-                codex.stop();
-                codex_app.state::<Hub>().set(0, Host::default());
-            }
-            enabled = needed;
-            thread::sleep(Duration::from_secs(1));
-        }
-    });
-    let dsh_app = app.clone();
-    let dsh_local = local.to_path_buf();
-    thread::spawn(move || {
-        let mut enabled = false;
-        loop {
-            let needed = dsh_app.state::<Runtime>().get().dsh_linked;
-            if needed || enabled {
-                dsh_app
-                    .state::<Hub>()
-                    .set(1, linked::dsh(&dsh_local, needed));
-            }
-            enabled = needed;
-            thread::sleep(Duration::from_secs(1));
-        }
-    });
-    let work_app = app.clone();
-    let work_local = local.to_path_buf();
-    thread::spawn(move || {
-        let mut worker = workbuddy::WorkBuddy::default();
-        let mut previous: Option<PathBuf> = None;
-        loop {
-            let needed = work_app.state::<Runtime>().get().workbuddy_linked;
-            let launcher = needed
-                .then(|| work_app.state::<Installs>().get(Product::WorkBuddy))
-                .flatten();
-            if previous != launcher {
-                if let Some(old) = previous.take() {
-                    worker.stop(&old);
-                    work_app.state::<Hub>().set(2, Host::default());
-                }
-                previous = launcher;
-            }
-            if let Some(exe) = &previous {
-                work_app
-                    .state::<Hub>()
-                    .set(2, worker.tick(&work_local, exe));
-            }
-            thread::sleep(Duration::from_secs(1));
-        }
-    });
-    let antigravity_account = std::sync::Arc::new(Mutex::new(Value::Null));
-    let antigravity_quota = antigravity_account.clone();
-    let antigravity_app = app.clone();
-    let antigravity_local = local.to_path_buf();
-    if let Some(roaming) = std::env::var_os("APPDATA").map(PathBuf::from) {
-        let quota_roaming = roaming.clone();
-        thread::spawn(move || {
-            let mut next = std::time::Instant::now();
-            loop {
-                let enabled = antigravity_app.state::<Runtime>().get().antigravity_linked;
-                if !enabled {
-                    *antigravity_quota.lock().unwrap() = Value::Null;
-                    next = std::time::Instant::now();
-                } else if std::time::Instant::now() >= next {
-                    let account = antigravity::account(&antigravity_local, &quota_roaming);
-                    next = std::time::Instant::now()
-                        + Duration::from_secs(if account.is_some() { 15 } else { 5 });
-                    *antigravity_quota.lock().unwrap() = account.unwrap_or_default();
-                }
-                thread::sleep(Duration::from_secs(1));
-            }
-        });
-        let antigravity_app = app.clone();
-        let antigravity_local = local.to_path_buf();
-        thread::spawn(move || {
-            let mut tasks = antigravity::Tasks::default();
-            let mut watching = false;
-            loop {
-                let enabled = antigravity_app.state::<Runtime>().get().antigravity_linked;
-                let hub = antigravity_app.state::<Hub>();
-                if enabled {
-                    let account = antigravity_account.lock().unwrap().clone();
-                    hub.set(
-                        linked::ANTIGRAVITY,
-                        tasks.tick(&antigravity_local, &roaming, account),
-                    );
-                } else if watching {
-                    tasks.stop();
-                    hub.set(linked::ANTIGRAVITY, Host::default());
-                }
-                watching = enabled;
-                thread::sleep(Duration::from_millis(750));
-            }
-        });
-    }
-    let window = app.get_webview_window("pet").unwrap();
-    thread::spawn(move || {
-        let mut last = None;
-        while let Ok(visible) = window.is_visible() {
-            let ready = window.state::<Ready>().0.load(Ordering::Acquire);
-            let settings = window.state::<Runtime>().get();
-            if ready {
-                let reveal = window.state::<TrayReveal>();
-                let foreground = if settings.show_outside_codex {
-                    None
-                } else {
-                    windows::foreground_bounds(settings, &window.state::<Installs>())
-                };
-                if settings.show_outside_codex || foreground.is_some() {
-                    reveal.0.store(false, Ordering::Release);
-                }
-                let target = if settings.show_outside_codex || reveal.0.load(Ordering::Acquire) {
-                    window.current_monitor().ok().flatten().map(|monitor| {
-                        let area = monitor.work_area();
-                        (
-                            area.position.x,
-                            area.position.y,
-                            area.size.width,
-                            area.size.height,
-                        )
-                    })
-                } else {
-                    foreground
-                };
-                if let Some((x, y, width, height)) = target {
-                    if target != last {
-                        let _ = window.set_position(PhysicalPosition::new(x, y));
-                        let _ = window.set_size(PhysicalSize::new(width, height));
-                    }
-                    if !visible {
-                        let _ = window.show();
-                    }
-                } else if visible {
-                    let _ = window.hide();
-                }
-                last = target;
-            }
-            thread::sleep(Duration::from_millis(if settings.show_outside_codex {
-                350
-            } else {
-                75
-            }));
-        }
-    });
-}
-
 fn main() {
-    let args: Vec<_> = std::env::args_os().skip(1).collect();
-    let has = |flag: &str| args.iter().any(|arg| arg == flag);
-    let argument = |flag: &str| {
-        args.windows(2)
-            .find(|pair| pair[0] == flag)
-            .map(|pair| PathBuf::from(&pair[1]))
-    };
-    let local = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .unwrap_or_else(std::env::temp_dir);
-    if !has("--smoke") && !has("--worker") {
-        let result = windows::supervise(&args);
-        if matches!(result, Ok(1)) {
-            windows::show_error(
-                "桌宠多次异常退出。请确认系统已安装 Microsoft Edge WebView2 Runtime。",
-            );
-        }
-        windows::finish(result);
-    }
-    let options = Options {
-        smoke: has("--smoke"),
-        canvas: has("--canvas"),
-        profile: argument("--profile").unwrap_or_else(|| {
-            if has("--smoke") {
-                std::env::temp_dir().join(format!("closure-tauri-runtime-{}", std::process::id()))
-            } else {
-                local.join("ClosureCompanionTauri")
-            }
-        }),
-    };
-    let mut builder = tauri::Builder::default();
-    if !options.smoke {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            reveal_pet(app)
-        }));
-    }
-    let app = builder
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| reveal_pet(app)))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            None,
+        ))
         .manage(Cursor::default())
-        .manage(Hub::default())
         .manage(Ready::default())
-        .manage(TrayReveal::default())
-        .manage(Installs::new(&local))
-        .manage(LaunchLock::default())
-        .manage(options)
-        .setup(move |app| {
-            let options = app.state::<Options>();
-            let runtime = Runtime::load(&options.profile, options.smoke);
-            match runtime {
-                Ok(runtime) => app.manage(runtime),
-                Err(error) => {
-                    if options.smoke {
-                        eprintln!("Closure profile: {error}");
-                    } else {
-                        windows::show_error(&format!("桌宠配置读取失败：{error}"));
-                    }
-                    std::process::exit(2);
-                }
-            };
+        .manage(codex::Monitor::default())
+        .setup(|app| {
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
             app.manage(audio::Audio::start(app.handle().clone()));
-            create_window(app.handle(), &options)?;
+            create_window(app.handle())?;
             create_tray(app.handle())?;
-            if !options.smoke {
-                start_runtime(app.handle(), &local);
-            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            frontend_ready,
-            frontend_failed,
-            start_cursor,
-            cursor::cursor_result,
-            runtime_settings,
-            set_runtime_setting,
-            linked_state,
-            launch_agent,
-            audio::play_voice,
-            audio::stop_voice,
-            audio::voice_volume,
-            smoke_result,
-            #[cfg(windows)]
-            smoke_cursor_passthrough,
-            quit,
+            open_settings, close_settings, theme::codex_theme, screens::drag_sample, login_start, open_codex, frontend_ready, frontend_failed, start_cursor, cursor::cursor_result,
+            codex::linked_state, audio::play_voice, audio::stop_voice, audio::voice_volume, quit,
         ])
-        .build(tauri::generate_context!())
-        .expect("launch the Closure companion with Microsoft Edge WebView2");
-    std::process::exit(app.run_return(|_, _| {}));
+        .run(tauri::generate_context!())
+        .expect("启动可露希尔失败");
 }

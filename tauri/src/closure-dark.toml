@@ -1,0 +1,20 @@
+appearanceTheme = "dark"
+appearanceDarkCodeThemeId = "codex"
+
+[appearanceDarkChromeTheme]
+surface = "#0a0b16"
+ink = "#eef0ff"
+accent = "#ff3ea5"
+accentSource = "custom"
+contrast = 50
+opaqueWindows = true
+
+[appearanceDarkChromeTheme.semanticColors]
+diffAdded = "#35e0d0"
+diffRemoved = "#ff2e63"
+skill = "#a678f0"
+
+[appearanceDarkChromeTheme.fonts]
+ui = '"SF Mono", Menlo, "PingFang SC", monospace'
+code = '"SF Mono", Menlo, "PingFang SC", monospace'
+content = '"SF Mono", Menlo, "PingFang SC", monospace'

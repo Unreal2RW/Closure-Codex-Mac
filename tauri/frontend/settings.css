@@ -1,0 +1,21 @@
+:root { color-scheme:dark; font:14px/1.5 -apple-system, BlinkMacSystemFont, sans-serif; background:#191a22; color:#edf0ff; }
+body { margin:0; }
+nav { display:flex; position:sticky; top:0; padding:14px 18px; gap:4px; background:#191a22; z-index:2; border-bottom:1px solid #353744; }
+nav button { flex:1; white-space:nowrap; border:0; background:transparent; font:inherit; padding:7px 4px; border-radius:8px; color:#b9bdce; cursor:pointer; }
+nav button[aria-pressed=true] { background:#414875; color:white; }
+button:hover { filter:brightness(1.2); }
+button:disabled { opacity:.45; cursor:default !important; }
+input { accent-color:#929cff; }
+#dsh-closure-pet-settings { padding:16px 20px; user-select:none; }
+section { background:#232531; border:1px solid #373a4b; border-radius:13px; padding:4px 16px; }
+section > .setting-row { min-height:40px; padding:3px 0; margin:0 !important; }
+section > .setting-row + .setting-row { border-top:1px solid #ffffff10; }
+section > .setting-row > span:first-child { color:#daddf0 !important; }
+section > div[role=status]:not(:empty) { padding:7px 0 12px; max-width:none !important; font-size:13px; }
+section details { padding:10px 0; }
+section summary { font-weight:600; }
+section input[type=range] { width:140px !important; }
+section input[type=checkbox] { width:17px; height:17px; cursor:pointer; }
+section details > div { max-width:100%; }
+#dsh-closure-pet-settings > footer { display:flex; gap:8px; margin-top:16px; align-items:center; }
+#dsh-closure-pet-settings > footer button:last-child { margin-left:auto; background:#555eb4 !important; }

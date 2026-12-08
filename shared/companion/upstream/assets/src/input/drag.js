@@ -139,14 +139,52 @@ export function createDrag(deps) {
       // 面板刚被这一下关掉：只冻结页面，不进入拖拽（免得"关面板"顺手把桌宠拖走）
       passive: closedPanel,
     }
-    if (!closedPanel) host.style.transition = 'none'
+    if (!closedPanel) {
+      host.style.transition = 'none'
+      if (window.closureCompanion?.dragSample) {
+        drag.native = true
+        trackAcrossScreens(drag)
+      }
+    }
   }, true)
+
+  // Native samples continue when WebKit stops sending events outside the old screen.
+  async function trackAcrossScreens(session) {
+    if (drag !== session) return
+    try {
+      const [x, y, down, width, height] = await window.closureCompanion.dragSample()
+      if (drag !== session) return
+      const dx = x - session.startX
+      const dy = y - session.startY
+      if (dx * dx + dy * dy >= DRAG_THRESHOLD_SQ) session.moved = true
+      if (session.moved) {
+        // The new viewport can arrive one frame after the native resize.
+        pet.pos = {
+          x: Math.max(0, Math.min(width - host.offsetWidth, session.originX + dx)),
+          y: Math.max(0, Math.min(height - host.offsetHeight, session.originY + dy)),
+        }
+        applyPosition()
+        followBubble()
+      }
+      if (!down || session.released) {
+        session.native = false
+        endDrag({ pointerId: session.pointerId, type: 'pointerup' })
+        return
+      }
+      setTimeout(() => trackAcrossScreens(session), 16)
+    } catch (error) {
+      if (drag !== session) return
+      session.native = false
+      if (session.released) endDrag({ pointerId: session.pointerId, type: 'pointerup' })
+      console.warn('跨屏定位不可用，恢复窗口内拖动', error)
+    }
+  }
 
   listen(window, 'pointermove', function (e) {
     if (!drag || e.pointerId !== drag.pointerId) return
     // 拖拽全程吃掉指针的默认动作（选区、文本光标、原生拖拽都从这儿开始）
     if (e.cancelable) { try { e.preventDefault() } catch (err) {} }
-    if (drag.passive) return
+    if (drag.passive || drag.native) return
     var dx = e.clientX - drag.startX
     var dy = e.clientY - drag.startY
     if (!drag.moved && dx * dx + dy * dy >= DRAG_THRESHOLD_SQ) {
@@ -160,6 +198,11 @@ export function createDrag(deps) {
 
   function endDrag(e) {
     if (!drag || (e && e.pointerId !== drag.pointerId)) return
+    if (drag.native && e?.type === 'pointerup') {
+      drag.released = true
+      swallowClick = true
+      return
+    }
     var wasDrag = drag.moved
     var passive = drag.passive
     drag = null

@@ -1,6 +1,6 @@
 use std::{
-    env, fs, io,
-    path::{Path, PathBuf},
+    fs, io,
+    path::Path,
 };
 
 fn copy_file(source: &Path, target: &Path) -> io::Result<()> {
@@ -61,18 +61,5 @@ fn stage_frontend() -> io::Result<()> {
 
 fn main() {
     stage_frontend().expect("stage existing Closure frontend");
-    let mut attributes = tauri_build::Attributes::new();
-    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        let source = "../shared/companion/upstream/icon.png";
-        println!("cargo:rerun-if-changed={source}");
-        let icon_path = PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("closure.ico");
-        let image =
-            ico::IconImage::read_png(io::BufReader::new(fs::File::open(source).unwrap())).unwrap();
-        let mut icon = ico::IconDir::new(ico::ResourceType::Icon);
-        icon.add_entry(ico::IconDirEntry::encode(&image).unwrap());
-        icon.write(fs::File::create(&icon_path).unwrap()).unwrap();
-        attributes = attributes
-            .windows_attributes(tauri_build::WindowsAttributes::new().window_icon_path(icon_path));
-    }
-    tauri_build::try_build(attributes).expect("prepare Tauri host");
+    tauri_build::build();
 }

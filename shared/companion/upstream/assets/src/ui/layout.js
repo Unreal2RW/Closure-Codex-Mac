@@ -78,14 +78,14 @@ export function createLayout(deps) {
       pet.anchor = { h: saved.h || null, v: saved.v || null }
       var x = saved.x
       var y = saved.y
-      if (saved.h === 'right') x = window.innerWidth - s.w - MARGIN
-      if (saved.h === 'left') x = MARGIN
-      if (saved.v === 'bottom') y = window.innerHeight - s.h - MARGIN
-      if (saved.v === 'top') y = MARGIN
+      if (saved.h === 'right') x = window.innerWidth - s.w
+      if (saved.h === 'left') x = 0
+      if (saved.v === 'bottom') y = window.innerHeight - s.h
+      if (saved.v === 'top') y = 0
       pet.pos = clampPos(x, y)
     } else {
       pet.pos = defaultPos()
-      pet.anchor = { h: 'right', v: 'bottom' }
+      pet.anchor = { h: null, v: null }
     }
     resolveFlip()
     applyPosition()
@@ -95,30 +95,24 @@ export function createLayout(deps) {
     var s = size()
     var x = pet.pos ? pet.pos.x : window.innerWidth - s.w - MARGIN
     var y = pet.pos ? pet.pos.y : window.innerHeight - s.h - MARGIN
-    if (pet.anchor && pet.anchor.h === 'right') x = window.innerWidth - s.w - MARGIN
-    if (pet.anchor && pet.anchor.h === 'left') x = MARGIN
-    if (pet.anchor && pet.anchor.v === 'bottom') y = window.innerHeight - s.h - MARGIN
-    if (pet.anchor && pet.anchor.v === 'top') y = MARGIN
+    if (pet.anchor && pet.anchor.h === 'right') x = window.innerWidth - s.w
+    if (pet.anchor && pet.anchor.h === 'left') x = 0
+    if (pet.anchor && pet.anchor.v === 'bottom') y = window.innerHeight - s.h
+    if (pet.anchor && pet.anchor.v === 'top') y = 0
     pet.pos = clampPos(x, y)
     applyPosition()
   }
 
   function settle() {
     var s = size()
-    var cx = pet.pos.x + s.w / 2
-    var cy = pet.pos.y + s.h / 2
-    var h = null
-    var v = null
-    if (cx < window.innerWidth / 4) h = 'left'
-    else if (cx > window.innerWidth * 3 / 4) h = 'right'
-    if (cy < window.innerHeight / 4) v = 'top'
-    else if (cy > window.innerHeight * 3 / 4) v = 'bottom'
-
-    var targetX = h === 'left' ? MARGIN : h === 'right' ? window.innerWidth - s.w - MARGIN : pet.pos.x
-    var targetY = v === 'top' ? MARGIN : v === 'bottom' ? window.innerHeight - s.h - MARGIN : pet.pos.y
-    host.style.transition = 'left .22s cubic-bezier(.34,1.56,.64,1), top .22s cubic-bezier(.34,1.56,.64,1), opacity .35s ease'
-    pet.pos = clampPos(targetX, targetY)
-    pet.anchor = { h: h, v: v }
+    // Preserve the exact drop point. Anchor only at the actual work-area edge.
+    pet.pos = clampPos(pet.pos.x, pet.pos.y)
+    const right = window.innerWidth - s.w
+    const bottom = window.innerHeight - s.h
+    pet.anchor = {
+      h: pet.pos.x <= 0 ? 'left' : pet.pos.x >= right ? 'right' : null,
+      v: pet.pos.y <= 0 ? 'top' : pet.pos.y >= bottom ? 'bottom' : null,
+    }
     resolveFlip()
     applyPosition()
     savePos()

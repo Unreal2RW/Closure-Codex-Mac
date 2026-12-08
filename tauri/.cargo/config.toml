@@ -1,0 +1,2 @@
+[alias]
+logs = ["run", "--release", "--", "logs"]
